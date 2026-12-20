@@ -718,7 +718,7 @@ async fn list_microphones() -> Result<Vec<MicrophoneDevice>, String> {
       Ok(devices)
     }
     _ => {
-      // Fallback для macOS или сред без PulseAudio/pactl
+      // Fallback для сред без PulseAudio/pactl
       Ok(vec![MicrophoneDevice {
         is_default: true,
         name: "default".to_string(),
@@ -752,49 +752,6 @@ async fn set_default_microphone(name: String) -> Result<(), String> {
 
 #[tauri::command]
 fn system_stats() -> Result<SystemStats, String> {
-  #[cfg(target_os = "macos")]
-  {
-    let uptime = Command::new("sysctl")
-      .args(["-n", "kern.boottime"])
-      .output()
-      .ok()
-      .and_then(|o| {
-        let s = String::from_utf8_lossy(&o.stdout);
-        s.split("sec = ").nth(1)?.split(',').next()?.trim().parse::<u64>().ok()
-      })
-      .map(|boot_sec| {
-        use std::time::{SystemTime, UNIX_EPOCH};
-        let now = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(boot_sec);
-        now.saturating_sub(boot_sec)
-      })
-      .unwrap_or(0);
-
-    let total_bytes = Command::new("sysctl")
-      .args(["-n", "hw.memsize"])
-      .output()
-      .ok()
-      .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse::<u64>().ok())
-      .unwrap_or(0);
-    let total_mb = total_bytes / 1024 / 1024;
-
-    let load = Command::new("sysctl")
-      .args(["-n", "vm.loadavg"])
-      .output()
-      .ok()
-      .and_then(|o| {
-        let s = String::from_utf8_lossy(&o.stdout);
-        s.trim().trim_matches('{').trim_matches('}').trim().split_whitespace().next()?.parse::<f64>().ok()
-      })
-      .unwrap_or(0.0);
-
-    Ok(SystemStats {
-      uptime_seconds: uptime,
-      memory_used_mb: total_mb.saturating_mul(4) / 10,
-      memory_total_mb: total_mb,
-      load_average: load,
-      platform: "macos".to_string(),
-    })
-  }
   #[cfg(target_os = "linux")]
   {
     let uptime = std::fs::read_to_string("/proc/uptime").unwrap_or_default().split_whitespace().next().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0) as u64;
@@ -805,7 +762,7 @@ fn system_stats() -> Result<SystemStats, String> {
     let load = std::fs::read_to_string("/proc/loadavg").unwrap_or_default().split_whitespace().next().and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
     Ok(SystemStats { uptime_seconds: uptime, memory_used_mb: total.saturating_sub(available), memory_total_mb: total, load_average: load, platform: "linux".to_string() })
   }
-  #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+  #[cfg(not(target_os = "linux"))]
   {
     Ok(SystemStats {
       uptime_seconds: 0,

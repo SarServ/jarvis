@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "jarvis-voice-assistant"
 version = "2.9.0"
-description = "JARVIS — голосовой ассистент для Linux и macOS"
+description = "JARVIS — голосовой ассистент для Linux (KDE Plasma)"
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
@@ -14,7 +14,6 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",
     "Operating System :: POSIX :: Linux",
-    "Operating System :: MacOS",
     "Topic :: Multimedia :: Sound/Audio :: Speech",
     "Topic :: Desktop Environment",
 ]
@@ -63,8 +62,6 @@ testpaths = ["tests"]
 markers = [
     "slow: slow tests (network, model download, etc.)",
     "integration: integration tests that need a real DE/WM",
-    "i3: tests specific to i3",
-    "sway: tests specific to Sway",
     "x11: tests that need X11 display",
     "wayland: tests that need Wayland display",
     "ollama: integration tests that need a running local Ollama server",

@@ -9,7 +9,7 @@ RUN dnf config-manager --set-disabled fedora-cisco-openh264 2>/dev/null; \
         python3-devel \
         portaudio-devel \
         libnotify \
-        wtype \
+        ydotool \
         xdotool \
         git \
         gcc \

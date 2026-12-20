@@ -20,22 +20,22 @@ Run from the repository root unless a directory is specified:
 - Rust gate: `cargo check --manifest-path jarvis-ui/src-tauri/Cargo.toml`.
 - In `jarvis-ui/`: `npm ci`, then `npm run build && npm run lint && npm run test` (tsc+Vite, Oxlint, Vitest). CI uses Node 22. Focused test: `npm run test -- src/path/to/file.test.tsx`.
 - GUI development: `npm run tauri dev` in `jarvis-ui/`; Tauri starts Vite on fixed `127.0.0.1:5173`. Its build hook builds the frontend, **not** the PyInstaller sidecar.
-- Docker unit suites: `make docker-test-arch`, `make docker-test-debian`, `make docker-test-fedora`. Hardware integration: `make docker-integration-i3` / `make docker-integration-sway`; these targets supply required container permissions (Sway is privileged).
+- Docker unit suites: `make docker-test-arch`, `make docker-test-debian`, `make docker-test-fedora` (build + run the `jarvis-test:<distro>` image). Hardware integration targets require a real KDE Plasma session and are not runnable in CI containers.
 - After activating the venv: `jarvis run --dry-run` skips STT/TTS/VAD model loads; use `jarvis doctor` for environment/audio/config diagnostics.
 
 ## Contracts that are easy to break
 
 - `jarvis/config_loader.py` expands `${VAR}` / `${VAR:-default}` and validates through `jarvis/config_schema.py`; missing variables without defaults warn and become empty strings. `JARVIS_CONFIG_PATH` is a fallback when the requested default config is absent, not an unconditional override.
 - API keys flow through config/provider kwargs, never write them into `os.environ`. Every Python subprocess must pass `env=sanitized_env()` from `jarvis/_env.py`; no `shell=True`. Adapter command strings are split with `shlex.split`, so shell operators are literal arguments, not fallback chains.
-- For time-sensitive/interactive commands (screenshot timestamps, `slurp` geometry), pass the method reference as `cmd`, not its result: `CommandExecutor._run` evaluates callables at execution time.
+- For time-sensitive/interactive commands (screenshot timestamps, Spectacle area selection), pass the method reference as `cmd`, not its result: `CommandExecutor._run` evaluates callables at execution time.
 - `tests/conftest.py` isolates data/history/NLU cache/config through `JARVIS_*` variables and patches already-imported `llm.HISTORY_FILE` / `nlu.CACHE_DIR`. Use these fixtures rather than real user files; preserve the thin `Jarvis._load_config` hook patched by `jarvis_instance`.
 - `check_sanitized_env` is an explicit fixture for subprocess-environment assertions, not an autouse check.
-- Python minimum is 3.10; macOS CI uses 3.11. Vosk is an optional `.[vosk]` extra; prefer Whisper for fresh Python 3.13+ environments. `audioop-lts` is conditional on Python >=3.13. Importing `jarvis` still pulls heavy dependencies even for many unit tests.
-- Docker installs dependencies before copying sources; install CPU Torch explicitly rather than pulling the default CUDA bundle. Preserve tested command exit codes, especially `pipefail` around macOS pytest output piping.
+- Python minimum is 3.10; CI runs on 3.11+. Silero TTS and STT run through the normal Python deps; `audioop-lts` is conditional on Python >=3.13. Importing `jarvis` still pulls heavy dependencies even for many unit tests.
+- Docker installs dependencies before copying sources; install CPU Torch explicitly rather than pulling the default CUDA bundle. Preserve tested command exit codes, especially `pipefail` around pytest output piping.
 
 ## Releases and packaging
 
 - Synchronize versions in `pyproject.toml`, `jarvis-ui/package.json`, `jarvis-ui/src-tauri/{tauri.conf.json,Cargo.toml}` and `dist/arch/PKGBUILD`; update npm/Cargo lock metadata too. Do not assume existing lock metadata or README download examples are current.
 - Also update displayed release versions in `docs/` HTML/TXT/JS (excluding `docs/site/`) and both `site/lib/github-release.ts` and `site/lib/use-release.ts` fallbacks. The site's own package version is independent.
-- `.github/workflows/release.yml` publishes on `v*` tags, building the sidecar before Tauri packaging. Linux uses Ubuntu 22.04 for portable glibc; CI repacks the deb into Arch format and builds macOS ARM/Intel packages separately.
+- `.github/workflows/release.yml` publishes on `v*` tags, building the sidecar before Tauri packaging. Linux uses Ubuntu 22.04 for portable glibc; CI repacks the deb into Arch format.
 - `scripts/build_portable_docker.sh` is not a verification-only command: it changes mounted output ownership, copies packages outside the repo and optionally mirrors to removable media. Inspect it before running.

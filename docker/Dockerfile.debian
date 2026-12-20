@@ -9,7 +9,7 @@ RUN apt-get update -o Acquire::Retries=5 && \
         python3-dev \
         portaudio19-dev \
         libnotify-bin \
-        wtype \
+        ydotool \
         xdotool \
         espeak-ng \
         git \

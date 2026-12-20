@@ -24,8 +24,5 @@ pillow>=10.0.0,<=12.3.0
 audioop-lts==0.2.2; python_version >= '3.13'
 
 # ── Опционально ──
-# vosk: wheels только для Python 3.10-3.12; на 3.13+ используйте
-# stt.engine: whisper или ставьте vosk вручную (alphacephei.com/vosk)
-# vosk==0.3.45  (extras: pip install -e ".[vosk]")
 # aiogram: только для Telegram-бота (pip install -e ".[telegram]")
 # aiogram==3.31.0

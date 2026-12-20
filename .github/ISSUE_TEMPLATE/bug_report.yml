@@ -40,7 +40,6 @@ body:
         - Arch / CachyOS
         - Debian / Ubuntu
         - Fedora
-        - macOS
         - Другое
     validations:
       required: true
@@ -60,12 +59,7 @@ body:
     attributes:
       label: Desktop / WM
       options:
-        - Hyprland
         - KDE Plasma
-        - GNOME
-        - i3
-        - Sway
-        - macOS
         - Другое / без GUI
   - type: textarea
     id: logs

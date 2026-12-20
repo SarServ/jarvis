@@ -20,7 +20,7 @@ Follow this 4-phase protocol to diagnose and eliminate bugs permanently.
    - Confirm that the test fails consistently with the expected error message or assertion failure.
 2. **Identify Boundaries**:
    - Determine what inputs trigger the bug and what inputs succeed.
-   - For audio/display components, use mocks for hardware (`vosk`, `silero_vad`, `pyaudio`, `xdotool`) to prevent hanging.
+   - For audio/display components, use mocks for hardware (`silero_vad`, `pyaudio`, `xdotool`, `ydotool`) to prevent hanging.
 
 ---
 

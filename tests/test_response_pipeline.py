@@ -82,10 +82,10 @@ class TestResponsePipelineStartAndStop:
         mock_platform = MagicMock()
         mock_platform.os = "Linux"
         mock_platform.distro = "Arch"
-        mock_platform.de = "Hyprland"
+        mock_platform.de = "KDE"
         pipeline.platform = mock_platform
 
-        assert pipeline._platform_string() == "Linux/Arch (Hyprland)"
+        assert pipeline._platform_string() == "Linux/Arch (KDE)"
 
 
 class TestResponsePipelineSpeechControl:

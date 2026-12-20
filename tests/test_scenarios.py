@@ -48,7 +48,9 @@ def test_execute_scenario_actions():
     manager = ScenarioManager()
 
     mock_executor = MagicMock()
-    mock_executor.platform.workspace_switch.return_value = "i3-msg workspace 2"
+    mock_executor.platform.workspace_switch.return_value = (
+        "qdbus org.kde.KWin /KWin setCurrentDesktop 2"
+    )
     mock_executor.platform.volume_up.return_value = "amixer set Master 40%+"
     mock_executor._find_app_cmd.return_value = "code"
 
@@ -72,7 +74,7 @@ def test_execute_scenario_actions():
     mock_speak.assert_called_once_with("Все готово")
 
     run_calls = [c.args[0] for c in mock_executor._run.call_args_list]
-    assert "i3-msg workspace 2" in run_calls
+    assert "qdbus org.kde.KWin /KWin setCurrentDesktop 2" in run_calls
     assert "code" in run_calls
     assert "amixer set Master 40%+" in run_calls
     assert "echo hello" in run_calls

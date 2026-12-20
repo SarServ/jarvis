@@ -339,12 +339,12 @@ class TestLeakMaj1StatusTab:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# 8. COMPAT-MAJ-1: afplay in tts and open on macOS in commands web_search
+# 8. COMPAT-MAJ-1: afplay player fallback in tts, xdg-open in commands web_search
 # ─────────────────────────────────────────────────────────────────────────────
 
 
 class TestCompatMaj1TtsAndCommands:
-    """COMPAT-MAJ-1: afplay fallback in tts, macOS 'open' in commands _web_search."""
+    """COMPAT-MAJ-1: afplay fallback in tts, xdg-open in commands _web_search."""
 
     def test_tts_player_commands_contains_afplay(self):
         from jarvis.modules.tts import _player_commands

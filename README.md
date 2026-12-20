@@ -2,28 +2,28 @@
 
 ![CI](https://github.com/casha-cashu/jarvis/actions/workflows/test.yml/badge.svg)
 ![Release](https://img.shields.io/github/v/release/casha-cashu/jarvis)
-![Tests](https://img.shields.io/badge/tests-1352%20passed-brightgreen)
+![Tests](https://img.shields.io/badge/tests-918%20passed-brightgreen)
 ![License](https://img.shields.io/github/license/casha-cashu/jarvis)
 [![Сайт](https://img.shields.io/website?url=https%3A%2F%2Fcasha-cashu.github.io%2Fjarvis%2F)](https://casha-cashu.github.io/jarvis/)
 
 # JARVIS — голосовой ассистент
 
-Голосовой ИИ-ассистент для Linux и macOS. Распознаёт речь (Vosk / Whisper), выполняет системные команды, отвечает через LLM (локально или через API), синтезирует речь (Piper TTS). При подключённом локальном Ollama умеет автономно выполнять задачи через bash/read/write tools с approval gate.
+Голосовой ИИ-ассистент для Linux с KDE Plasma. Распознаёт речь (faster-whisper или свой OpenAI-совместимый STT-сервер), выполняет системные команды, отвечает через LLM (локально или через API), синтезирует речь (Silero TTS v5 с выбором голоса). При подключённом локальном Ollama умеет автономно выполнять задачи через bash/read/write tools с approval gate.
 
 ## Возможности
 
-- **Распознавание речи** — Vosk (быстрый, офлайн) или faster-whisper (точный)
-- **Синтез речи** — Piper TTS (русский голос Дмитрия), gTTS fallback
+- **Распознавание речи** — faster-whisper (локально) или свой OpenAI-совместимый сервер распознавания
+- **Синтез речи** — Silero TTS v5 (5 русских голосов), gTTS fallback
 - **LLM интеграция** — Ollama (локально, с tool-use), OpenAI (нативный API, с tool-use), Anthropic Claude (нативный API, с tool-use), OpenRouter (агрегатор, чат)
 - **Рассуждения моделей (Reasoning)** — потоковое извлечение и отображение цепочек мыслей (`<think>`) с таймером и аккордеоном в UI, со 100% гарантией вырезания из озвучки (TTS invariant)
 - **Зрение и анализ экрана (Multimodal Vision)** — команда «что на экране» / скриншот экрана с анализом в мультимодальных моделях (Ollama, OpenAI, Anthropic, OpenRouter)
 - **NLU-классификатор** — TF-IDF + LogisticRegression intent classifier (кэшируется через joblib). Маршрутизирует русские фразы в команды по intent+slots, fallback на fuzzy-match
 - **Bash-агент** — LLM (Ollama, OpenAI, Anthropic) вызывает bash/read/write tools через нативный tool-calling API. Трёхслойный approval gate: hardline blocklist (`rm -rf /`, `mkfs`, `dd of=/dev/`, fork bombs, ...) → dangerous-pattern детектор (~20 паттернов: `curl|sh`, `git push -f`, `iptables -F`, ...) → approval gate (`auto` / `strict` / `yolo`)
 - **Управление системой** — воркспейсы, окна, скриншоты, звук, блокировка
-- **Кроссплатформенность** — автоопределение DE/WM (Hyprland, KDE, GNOME, i3, Sway, macOS)
+- **KDE Plasma** — нативные команды через qdbus/KWin, скриншоты через Spectacle, ввод текста через ydotool
 - **Multi-turn диалоги** — 10с таймаут на follow-up, mute/unmute голосом
 - **Напоминания** — «напомни через 10 минут», «таймер на 5 минут»
-- **Диктовка** — голосовой ввод текста через wtype/xdotool
+- **Диктовка** — голосовой ввод текста в активное поле через ydotool
 - **Wake word** — «джарвис» + альтернативы
 - **Persistence LLM-истории** — диалог сохраняется в `~/.local/share/jarvis/history.json`, переключение провайдера не теряет контекст
 - **Telegram-бот** — тот же мозг из мессенджера: whitelist чатов, fail-closed (`jarvis telegram`)
@@ -50,12 +50,7 @@ npm run tauri dev   # или npm run dev для браузерного режи�
 
 | OS | DE/WM | Статус |
 |---|---|---|
-| Linux (Arch) | Hyprland | ✅ |
-| Linux (Arch/Debian/Fedora) | KDE Plasma | ✅ |
-| Linux (Arch/Debian/Fedora) | GNOME | ✅ |
-| Linux (Arch/Debian/Fedora) | i3 | ✅ |
-| Linux (Arch/Debian/Fedora) | Sway | ✅ |
-| macOS | macOS | ✅ |
+| Linux (Arch/CachyOS/Debian/Fedora) | KDE Plasma (KWin) | ✅ |
 
 ## Быстрый старт
 
@@ -88,7 +83,7 @@ git clone https://github.com/casha-cashu/jarvis.git
 cd jarvis
 
 # Установка: системные пакеты + venv + python-зависимости + config.yaml
-# (автоопределит Arch/Debian/Fedora/macOS)
+# (автоопределит Arch/Debian/Fedora)
 bash install.sh
 
 # Запуск
@@ -96,7 +91,7 @@ source venv/bin/activate
 jarvis run
 ```
 
-Скажите «джарвис» и дайте команду. Модели (Vosk, Piper-голос) ставятся
+Скажите «джарвис» и дайте команду. Модель Silero TTS ставится
 интерактивно через `jarvis setup`.
 
 ## Установка вручную
@@ -105,23 +100,17 @@ jarvis run
 
 **Arch Linux:**
 ```bash
-sudo pacman -S python python-pip portaudio wtype xdotool
-yay -S piper-tts  # из AUR
+sudo pacman -S python python-pip portaudio ydotool xdotool spectacle
 ```
 
 **Debian/Ubuntu:**
 ```bash
-sudo apt install python3 python3-pip portaudio19-dev libnotify-bin xdotool wtype espeak-ng
+sudo apt install python3 python3-pip portaudio19-dev libnotify-bin xdotool ydotool spectacle
 ```
 
 **Fedora:**
 ```bash
-sudo dnf install python3 python3-pip portaudio-devel libnotify xdotool wtype espeak-ng
-```
-
-**macOS:**
-```bash
-brew install python portaudio
+sudo dnf install python3 python3-pip portaudio-devel libnotify xdotool ydotool spectacle
 ```
 
 ### Python зависимости
@@ -138,8 +127,6 @@ pip install -e .
 Или вручную:
 ```bash
 pip install pyyaml pyaudio numpy torch faster-whisper silero-vad scikit-learn joblib anthropic openai requests gtts pydantic rapidfuzz filelock pillow "ruamel.yaml>=0.18" "audioop-lts>=0.2; python_version>='3.13'"
-# vosk — опционален (wheels только для Python 3.10-3.12):
-# pip install -e ".[vosk]"
 ```
 
 > **Важно:** `torch` нужен для Silero VAD. Если у вас NVIDIA GPU — поставьте CUDA-версию с
@@ -147,9 +134,9 @@ pip install pyyaml pyaudio numpy torch faster-whisper silero-vad scikit-learn jo
 
 ### Модели
 
-- **Vosk**: запустите мастер `jarvis setup` (скачает модель) или укажите `model_path` в config.yaml
+- **Silero TTS v5**: мастер `jarvis setup` скачает модель в `~/.local/share/jarvis/silero`, либо `jarvis voice download v5_ru`
 - **faster-whisper**: скачивается автоматически при первом запуске. Для офлайн-использования укажите `model_path` в `config.yaml` (см. ниже)
-- **Piper TTS**: `yay -S piper-tts` (Arch) или бинарник с [GitHub](https://github.com/rhasspy/piper/releases)
+- **Свой STT-сервер**: укажите `stt.openai.base_url` (OpenAI-совместимый `/audio/transcriptions`)
 
 ## Конфигурация
 
@@ -162,9 +149,9 @@ cp config.example.yaml config.yaml
 Основное:
 
 - **Микрофон**: укажите `device_name` вашего микрофона (список устройств выводится при запуске)
-- **STT**: выберите `vosk` (быстрый) или `whisper` (точный)
+- **STT**: выберите `openai` (свой сервер) или `whisper` (локальный)
 - **LLM**: укажите провайдер (`ollama`, `openai`, `anthropic`, `openrouter`)
-- **TTS**: настройте пути к Piper бинарнику и модели
+- **TTS**: выберите движок и голос Silero (`tts.silero.speaker`)
 - **Telegram**: `telegram.enabled: true` + токен от @BotFather (опционально)
 
 ## Использование
@@ -196,7 +183,7 @@ jarvis presets
 
 # TTS-голоса: список и загрузка
 jarvis voice list
-jarvis voice download ru_RU-irina
+jarvis voice download v5_ru
 
 # Тест модулей
 jarvis test
@@ -235,11 +222,11 @@ jarvis telegram
 ## Как это работает
 
 1. **Автоопределение платформы** — при запуске определяется ОС, дистрибутив и DE/WM
-2. **Загрузка адаптера** — выбирается соответствующий адаптер (Hyprland, KDE, GNOME, etc.)
+2. **Загрузка адаптера** — используется адаптер KDE Plasma (KWin)
 3. **Генерация команд** — команды генерируются динамически под текущую платформу
-4. **Распознавание речи** — Vosk/Whisper слушает wake word и команды
+4. **Распознавание речи** — STT-движок слушает wake word и команды
 5. **Pipeline обработки**: exact → NLU (intent+slots) → fuzzy → pattern (открой {app}) → standalone app → voice cmd → LLM
-6. **Озвучка** — Piper TTS озвучивает ответ
+6. **Озвучка** — Silero TTS озвучивает ответ
 7. **Multi-turn** — после ответа 10с ожидание follow-up (прерывается wake word)
 
 ## Обратная связь
@@ -261,8 +248,7 @@ MIT
 
 ## Благодарности
 
-- [Vosk](https://alphacephei.com/vosk/) — Speech recognition
 - [faster-whisper](https://github.com/SYSTRAN/faster-whisper) — Speech recognition
-- [Piper](https://github.com/rhasspy/piper) — Text-to-speech
+- [Silero TTS](https://github.com/snakers4/silero-models) — Text-to-speech
 - [Silero VAD](https://github.com/snakers4/silero-vad) — Voice Activity Detection
 - [Ollama](https://ollama.ai/) — Local LLM

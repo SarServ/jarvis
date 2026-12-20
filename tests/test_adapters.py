@@ -115,10 +115,7 @@ class TestKDECommands:
         # Никаких shell-подстановок и литеральных "~/" — путь решается на месте.
         assert "$(date" not in res
         assert not re.search(r"(^|\s)~/", res)
-        if any(
-            tool in res
-            for tool in ("scrot", "grim ", "gnome-screenshot", "screencapture")
-        ):
+        if "scrot" in res:
             assert datetime.datetime.now().strftime("%Y%m%d") in res
 
 

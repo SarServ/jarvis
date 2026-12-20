@@ -12,7 +12,7 @@ description: >-
 ```
 jarvis-py/                ← repo root
 ├── jarvis/               # Python package (backend)
-│   ├── adapters/         # Platform adapters (i3, Sway, Hyprland, KDE, GNOME, macOS)
+│   ├── adapters/         # Platform adapters (KDE Plasma only; base + kde)
 │   ├── modules/          # Core modules (nlu, bash_agent, llm, commands, vad, stt, tts, scenarios, reminder)
 │   ├── audio_pipeline.py # Audio/VAD lifecycle
 │   ├── response_pipeline.py # Commands -> LLM -> TTS

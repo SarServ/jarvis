@@ -34,9 +34,9 @@ class TestComposeSystemPrompt:
 
     def test_platform_substitution(self):
         result = compose_system_prompt(
-            "Система: {platform}", True, platform_str="linux/arch (Hyprland)"
+            "Система: {platform}", True, platform_str="linux/arch (KDE Plasma)"
         )
-        assert "linux/arch (Hyprland)" in result
+        assert "linux/arch (KDE Plasma)" in result
         assert "{platform}" not in result
         assert RUSSIAN_LANGUAGE_RULE in result
 

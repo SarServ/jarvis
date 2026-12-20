@@ -43,7 +43,6 @@ a = Analysis(
         "torch",
         "torchvision",
         "torchaudio",
-        "vosk",
         # plotting / data / GUI
         "matplotlib",
         "pandas",

@@ -47,7 +47,7 @@
           "libportaudio2",
           "mpv",
           "wl-clipboard | xclip",
-          "wtype | xdotool"
+          "ydotool | xdotool"
         ],
         "files": {
           "/usr/share/man/man1/jarvis.1": "../../docs/jarvis.1"
@@ -60,7 +60,7 @@
           "portaudio",
           "mpv",
           "wl-clipboard",
-          "wtype"
+          "ydotool"
         ],
         "compression": {
           "type": "none"

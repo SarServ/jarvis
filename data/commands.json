@@ -61,7 +61,7 @@
       "category": "apps"
     },
     "открой калькулятор": {
-      "cmd": "gnome-calculator",
+      "cmd": "kcalc",
       "say": "Открываю калькулятор",
       "category": "apps"
     },

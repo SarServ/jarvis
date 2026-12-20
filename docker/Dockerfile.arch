@@ -8,7 +8,7 @@ RUN pacman-key --init && pacman-key --populate archlinux && \
         python \
         python-pip \
         portaudio \
-        wtype \
+        ydotool \
         xdotool \
         git \
     && pacman -Scc --noconfirm

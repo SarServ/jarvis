@@ -1,5 +1,4 @@
-.PHONY: test test-cov test-integration docker-test-arch docker-test-debian docker-test-fedora \
-        docker-integration-i3 docker-integration-sway clean
+.PHONY: test test-cov test-integration docker-test-arch docker-test-debian docker-test-fedora clean
 
 # Интеграционные тесты требуют реального DE/аудио — без маркеров они
 # вешают прогон (открывают микрофон/дисплей). Юниты: `make test`.
@@ -9,7 +8,7 @@ test:
 test-cov:
 	PYTHONPATH=. python3 -m pytest tests/ -v -m "not slow and not integration" --cov=jarvis --cov-report=term-missing --cov-report=html
 
-# Осмысленно только в Docker/i3-Sway-окружении (см. docker-integration-*)
+# Требуют реального DE (KDE Plasma) и аудио — запускай вручную, не в CI.
 test-integration:
 	PYTHONPATH=. python3 -m pytest tests/integration/ -v
 
@@ -24,14 +23,6 @@ docker-test-debian:
 docker-test-fedora:
 	docker build -t jarvis-test:fedora -f docker/Dockerfile.fedora .
 	docker run --rm jarvis-test:fedora
-
-docker-integration-i3:
-	docker build --target integration -t jarvis-integration:i3 -f docker/Dockerfile.i3 .
-	docker run --rm --cap-add=SYS_PTRACE --cap-add=SYS_ADMIN --security-opt seccomp=unconfined --security-opt apparmor=unconfined jarvis-integration:i3
-
-docker-integration-sway:
-	docker build --target integration -t jarvis-integration:sway -f docker/Dockerfile.sway .
-	docker run --rm --privileged jarvis-integration:sway
 
 clean:
 	rm -rf .pytest_cache/ __pycache__/
