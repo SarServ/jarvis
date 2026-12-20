@@ -592,6 +592,12 @@ async fn backend_list_models(config: ApiPresetConfig, state: tauri::State<'_, Ar
 }
 
 #[tauri::command]
+async fn backend_list_section_models(section: String, state: tauri::State<'_, Arc<AppState>>) -> Result<serde_json::Value, String> {
+  let payload = serde_json::json!({"command": "list_section_models", "section": section});
+  run_bridge(state, payload, Duration::from_secs(60)).await
+}
+
+#[tauri::command]
 async fn backend_timers(state: tauri::State<'_, Arc<AppState>>) -> Result<serde_json::Value, String> {
   run_bridge(state, serde_json::json!({"command":"timers"}), Duration::from_secs(60)).await
 }
@@ -860,6 +866,7 @@ pub fn run() {
       backend_send_message,
       backend_configure,
       backend_list_models,
+      backend_list_section_models,
       backend_timers,
       backend_clear_history,
       backend_switch_session,

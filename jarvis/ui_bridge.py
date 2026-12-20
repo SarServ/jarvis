@@ -1,9 +1,9 @@
 """Line-delimited JSON bridge between the Tauri UI and JARVIS.
 
 The bridge keeps stdout machine-readable: diagnostics belong on stderr.
-Commands: start, stop, status, configure, message, list_models, timers,
-clear_history, switch_session, delete_session, purge_session,
-purge_all_sessions.
+Commands: start, stop, status, configure, message, list_models,
+list_section_models, timers, clear_history, switch_session, delete_session,
+purge_session, purge_all_sessions.
 """
 
 from __future__ import annotations
@@ -936,6 +936,8 @@ class Bridge:
             return res_obj
         if command == "list_models":
             return self._list_models(request.get("config", {}))
+        if command == "list_section_models":
+            return self._list_section_models(request.get("section", ""))
         if command == "get_config":
             return self._get_config()
         if command == "set_config_value":
@@ -1129,9 +1131,12 @@ class Bridge:
 
             cur[leaf] = value
 
-            # Валидируем ДО записи: битый конфиг не пишем
-            from jarvis.config_schema import validate_config
+            # Валидируем ДО записи: битый конфиг не пишем.
+            # Попутно вычищаем устаревшие секции (Vosk/Piper), чтобы файл
+            # самовосстанавливался при первом сохранении из GUI.
+            from jarvis.config_schema import strip_obsolete_sections, validate_config
 
+            strip_obsolete_sections(data)
             validate_config(json.loads(json.dumps(data, ensure_ascii=False)))
 
             mode = path.stat().st_mode
@@ -1206,6 +1211,55 @@ class Bridge:
                 g_dict["details"] = {m: details[m] for m in models if m in details}
             result.append(g_dict)
         return result
+
+    def _list_section_models(self, section: str) -> dict[str, Any]:
+        """Список моделей для секции конфига (llm/stt).
+
+        Читает РЕАЛЬНЫЙ (не маскированный) API-ключ прямо из config.yaml,
+        чтобы фронтенд мог запрашивать модели, не зная секретов: get_config
+        отдаёт ключи замаскированными, и запрос с ними падал бы на 401.
+        """
+        import os
+
+        from jarvis.config_loader import ConfigLoader
+
+        if section not in {"llm", "stt"}:
+            return {"ok": False, "error": f"Секция {section} не поддерживается"}
+
+        path = os.environ.get("JARVIS_CONFIG_PATH", "config.yaml")
+        try:
+            cfg = ConfigLoader(path).load()
+        except SystemExit:
+            return {"ok": False, "error": f"Конфиг {path} невалиден (см. stderr)"}
+        except Exception as exc:  # noqa: BLE001 — протокол не должен рваться
+            return {"ok": False, "error": str(exc)}
+
+        if section == "llm":
+            llm = cfg.get("llm") or {}
+            provider = str(llm.get("provider") or "ollama")
+            block = llm.get(provider) or {}
+            base_url = str(block.get("base_url") or "").strip()
+            api_key = str(block.get("api_key") or "").strip()
+            if provider == "anthropic":
+                api_type = "anthropic"
+            elif provider == "ollama":
+                api_type = "ollama"
+                base_url = base_url or "http://localhost:11434"
+            else:
+                api_type = "openai"
+        else:
+            stt = cfg.get("stt") or {}
+            block = stt.get("openai") or {}
+            base_url = str(block.get("base_url") or "").strip()
+            api_key = str(block.get("api_key") or "").strip()
+            api_type = "openai"
+
+        if not base_url:
+            return {"ok": False, "error": "URL эндпоинта не задан в конфиге"}
+
+        return self._list_models(
+            {"type": api_type, "endpoint": base_url, "api_key": api_key, "model": ""}
+        )
 
     def _list_models(self, config: dict[str, Any]) -> dict[str, Any]:
         error = self._validate_config(config)

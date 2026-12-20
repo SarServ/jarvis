@@ -283,6 +283,43 @@ class TestNoDeadConfigKeys:
         assert not hasattr(TTSConfig(), "piper")
 
 
+class TestStripObsoleteSections:
+    """Старые config.yaml содержат удалённые секции Vosk/Piper. validate_config
+    должен их молча вырезать, а не падать с extra_forbidden."""
+
+    def test_validate_config_tolerates_legacy_vosk_and_piper(self):
+        from jarvis.config_schema import validate_config
+
+        cfg = {
+            "stt": {"engine": "openai", "vosk": {"model_path": "auto"}},
+            "tts": {"engine": "silero", "piper": {"binary_path": "/x/piper"}},
+        }
+        result = validate_config(cfg)
+        assert "vosk" not in result["stt"]
+        assert "piper" not in result["tts"]
+        assert result["stt"]["engine"] == "openai"
+        assert result["tts"]["engine"] == "silero"
+
+    def test_strip_obsolete_sections_reports_removed(self):
+        from jarvis.config_schema import strip_obsolete_sections
+
+        cfg = {
+            "stt": {"engine": "openai", "vosk": {"model_path": "auto"}},
+            "tts": {"engine": "silero", "piper": {"binary_path": "/x"}},
+        }
+        removed = strip_obsolete_sections(cfg)
+        assert sorted(removed) == ["stt.vosk", "tts.piper"]
+        assert "vosk" not in cfg["stt"]
+        assert "piper" not in cfg["tts"]
+
+    def test_strip_obsolete_sections_noop_when_clean(self):
+        from jarvis.config_schema import strip_obsolete_sections
+
+        cfg = {"stt": {"engine": "openai"}, "tts": {"engine": "silero"}}
+        assert strip_obsolete_sections(cfg) == []
+        assert cfg == {"stt": {"engine": "openai"}, "tts": {"engine": "silero"}}
+
+
 class TestContractUndocumentedKeys:
     """Regression for review #7: keys read by code must survive validation."""
 

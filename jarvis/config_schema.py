@@ -3,8 +3,15 @@
 Pydantic-модели для валидации конфигурации JARVIS.
 """
 
+import logging
 from typing import List, Optional
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+logger = logging.getLogger(__name__)
+
+# Секции, удалённые из JARVIS (Vosk, Piper). Старые конфиги их ещё содержат;
+# при загрузке они молча вырезаются, чтобы GUI (extra="forbid") не падал.
+OBSOLETE_SECTIONS = {"stt": ("vosk",), "tts": ("piper",)}
 
 
 class AudioMicrophoneConfig(BaseModel):
@@ -335,6 +342,25 @@ class JarvisConfig(BaseModel):
     mcp: MCPConfig = Field(default_factory=MCPConfig)
 
 
+def strip_obsolete_sections(config: dict) -> List[str]:
+    """
+    Удаляет устаревшие секции (Vosk, Piper) из словаря конфига на месте.
+
+    Returns:
+        Список удалённых путей вида ``stt.vosk``.
+    """
+    removed: List[str] = []
+    for section, keys in OBSOLETE_SECTIONS.items():
+        sub = config.get(section)
+        if not isinstance(sub, dict):
+            continue
+        for key in keys:
+            if key in sub:
+                sub.pop(key)
+                removed.append(f"{section}.{key}")
+    return removed
+
+
 def validate_config(config: dict) -> dict:
     """
     Валидирует словарь конфига через pydantic-модель.
@@ -343,5 +369,11 @@ def validate_config(config: dict) -> dict:
     Raises:
         ValueError: если конфиг не проходит валидацию
     """
+    removed = strip_obsolete_sections(config)
+    if removed:
+        logger.warning(
+            "⚠️ Игнорирую устаревшие секции конфига: %s (Vosk/Piper удалены)",
+            ", ".join(removed),
+        )
     validated = JarvisConfig(**config)
     return validated.model_dump()

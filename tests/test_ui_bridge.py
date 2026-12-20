@@ -1105,3 +1105,79 @@ def test_mcp_section_editable_from_gui(tmp_path, monkeypatch):
     )
     assert result["ok"] is True
     assert "true" in cfg.read_text(encoding="utf-8").lower()
+
+
+def test_set_config_value_strips_legacy_vosk_piper(tmp_path, monkeypatch):
+    """Сохранение из GUI вычищает устаревшие секции Vosk/Piper и файл
+    самовосстанавливается (валидация extra=forbid не падает)."""
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "stt:\n  engine: openai\n  vosk:\n    model_path: auto\n"
+        "tts:\n  engine: silero\n  piper:\n    binary_path: /x/piper\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("JARVIS_CONFIG_PATH", str(cfg))
+    bridge = Bridge()
+    result = bridge.handle(
+        {
+            "command": "set_config_value",
+            "section": "tts.silero",
+            "key": "speaker",
+            "value": "baya",
+        }
+    )
+    assert result["ok"] is True
+    text = cfg.read_text(encoding="utf-8")
+    assert "vosk" not in text
+    assert "piper" not in text
+    assert "baya" in text
+
+
+def test_list_section_models_resolves_key_from_config(tmp_path, monkeypatch):
+    """list_section_models читает реальный (не замаскированный) ключ из config.yaml."""
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "llm:\n"
+        "  provider: openai\n"
+        "  openai:\n"
+        "    base_url: http://127.0.0.1:9931/v1\n"
+        "    api_key: secret-key\n"
+        "stt:\n"
+        "  openai:\n"
+        "    base_url: http://127.0.0.1:8081/v1\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("JARVIS_CONFIG_PATH", str(cfg))
+    captured: dict[str, object] = {}
+
+    class FakeResponse:
+        status_code = 200
+
+        def raise_for_status(self):
+            pass
+
+        def json(self):
+            return {"data": [{"id": "m1"}, {"id": "m2"}]}
+
+    def fake_get(url, headers=None, **kw):
+        captured["url"] = url
+        captured["headers"] = headers or {}
+        return FakeResponse()
+
+    monkeypatch.setattr("requests.get", fake_get)
+
+    bridge = Bridge()
+
+    res = bridge.handle({"command": "list_section_models", "section": "llm"})
+    assert res["ok"] is True
+    assert captured["url"] == "http://127.0.0.1:9931/v1/models"
+    assert captured["headers"].get("Authorization") == "Bearer secret-key"
+    assert any("m1" in g["models"] for g in res["groups"])
+
+    res2 = bridge.handle({"command": "list_section_models", "section": "stt"})
+    assert res2["ok"] is True
+    assert captured["url"] == "http://127.0.0.1:8081/v1/models"
+    assert "Authorization" not in captured["headers"]
+
+    bad = bridge.handle({"command": "list_section_models", "section": "nope"})
+    assert bad["ok"] is False

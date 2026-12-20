@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   listApiModels,
+  listSectionModels,
   listMicrophones,
   setDefaultMicrophone,
   getBackendConfig,
@@ -69,6 +70,15 @@ function hostOf(endpoint: string): string {
   }
 }
 
+/** Reads the active model id for a given LLM provider block out of the config tree. */
+function llmModelOf(cfg: BackendConfigTree, provider: string): string {
+  const block = (cfg.llm as unknown as Record<string, unknown> | undefined)?.[provider];
+  if (block && typeof block === "object" && "model" in block) {
+    return String((block as { model?: unknown }).model ?? "");
+  }
+  return cfg.llm?.model ?? "";
+}
+
 const emptyForm = { name: "", type: "openai" as ProviderType, endpoint: "", apiKey: "" };
 
 export default function SettingsTab() {
@@ -76,7 +86,7 @@ export default function SettingsTab() {
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
       const sec = params.get("section") as SettingSection;
-      if (["llm", "stt", "tts", "commands", "system"].includes(sec)) return sec;
+      if (["llm", "stt", "tts", "commands", "mcp", "system"].includes(sec)) return sec;
     }
     return "llm";
   });
@@ -134,6 +144,40 @@ export default function SettingsTab() {
 
   // Continuous listening
   const [continuous, setContinuous] = useState(false);
+
+  // Model lists fetched from the configured endpoints (key resolved bridge-side)
+  const [llmModels, setLlmModels] = useState<string[]>([]);
+  const [llmModelsError, setLlmModelsError] = useState<string | null>(null);
+  const [loadingLlmModels, setLoadingLlmModels] = useState(false);
+  const [sttModels, setSttModels] = useState<string[]>([]);
+  const [sttModelsError, setSttModelsError] = useState<string | null>(null);
+  const [loadingSttModels, setLoadingSttModels] = useState(false);
+
+  const loadSectionModels = async (sec: "llm" | "stt") => {
+    if (sec === "llm") {
+      setLoadingLlmModels(true);
+      setLlmModelsError(null);
+    } else {
+      setLoadingSttModels(true);
+      setSttModelsError(null);
+    }
+    try {
+      const groups: ModelGroup[] = await listSectionModels(sec);
+      const ids = Array.from(
+        new Set(groups.flatMap((g) => g.models ?? [])),
+      ).sort((a, b) => a.localeCompare(b));
+      if (ids.length === 0) throw new Error("Сервер не вернул ни одной модели");
+      if (sec === "llm") setLlmModels(ids);
+      else setSttModels(ids);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Не удалось получить модели";
+      if (sec === "llm") setLlmModelsError(msg);
+      else setSttModelsError(msg);
+    } finally {
+      if (sec === "llm") setLoadingLlmModels(false);
+      else setLoadingSttModels(false);
+    }
+  };
 
   const reloadConfig = () => {
     getBackendConfig()
@@ -195,6 +239,22 @@ export default function SettingsTab() {
     window.addEventListener("jarvis:continuous-change", onContinuousChange);
     return () => window.removeEventListener("jarvis:continuous-change", onContinuousChange);
   }, []);
+
+  // Auto-load model lists when a section that needs them opens.
+  useEffect(() => {
+    if (section === "llm" && llmModels.length === 0 && !loadingLlmModels) {
+      void loadSectionModels("llm");
+    }
+    if (
+      section === "stt" &&
+      (cfg.stt?.engine ?? "openai") === "openai" &&
+      sttModels.length === 0 &&
+      !loadingSttModels
+    ) {
+      void loadSectionModels("stt");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, cfg.stt?.engine]);
 
   const showNote = (text: string) => {
     setSavedNote(text);
@@ -715,6 +775,52 @@ export default function SettingsTab() {
                 ))}
               </div>
 
+              {/* Model chooser for the active LLM provider */}
+              <div className="flex flex-col gap-3 border-t border-border pt-6">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <h3 className="text-sm font-semibold text-text">Модель LLM</h3>
+                    <p className="text-xs text-text-muted">
+                      Активный провайдер: {cfg.llm?.provider ?? "ollama"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadSectionModels("llm")}
+                    disabled={loadingLlmModels}
+                    className="flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-text-muted hover:text-text disabled:opacity-50"
+                  >
+                    <RefreshCw size={12} className={loadingLlmModels ? "animate-spin" : ""} />
+                    Загрузить модели
+                  </button>
+                </div>
+                <Field label="Модель" hint="Список берётся с сервера; значение сохраняется в config.yaml">
+                  <select
+                    value={llmModelOf(cfg, cfg.llm?.provider ?? "ollama")}
+                    onChange={(e) =>
+                      handleSaveConfigKey(`llm.${cfg.llm?.provider ?? "ollama"}`, "model", e.target.value)
+                    }
+                    className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
+                  >
+                    {llmModelOf(cfg, cfg.llm?.provider ?? "ollama") &&
+                      !llmModels.includes(llmModelOf(cfg, cfg.llm?.provider ?? "ollama")) && (
+                        <option value={llmModelOf(cfg, cfg.llm?.provider ?? "ollama")}>
+                          {llmModelOf(cfg, cfg.llm?.provider ?? "ollama")}
+                        </option>
+                      )}
+                    {llmModels.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                    {llmModels.length === 0 && !llmModelOf(cfg, cfg.llm?.provider ?? "ollama") && (
+                      <option value="">— нажмите «Загрузить модели» —</option>
+                    )}
+                  </select>
+                </Field>
+                {llmModelsError && <p className="text-xs text-danger">{llmModelsError}</p>}
+              </div>
+
               {/* System Prompt & Reset Button */}
               <div className="flex flex-col gap-4 border-t border-border pt-6">
                 <div className="flex items-center justify-between">
@@ -1020,16 +1126,41 @@ export default function SettingsTab() {
                       </select>
                     </Field>
                   ) : (
-                    <Field label="Модель распознавания" hint="Название модели на вашем сервере, например whisper-1">
-                      <input
-                        type="text"
-                        defaultValue={cfg.stt?.openai?.model ?? "whisper-1"}
-                        onBlur={(e) =>
-                          handleSaveConfigKey("stt.openai", "model", e.target.value.trim() || "whisper-1")
-                        }
-                        placeholder="whisper-1"
-                        className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
-                      />
+                    <Field
+                      label="Модель распознавания"
+                      hint="Список берётся со STT-сервера; значение сохраняется в config.yaml"
+                    >
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={cfg.stt?.openai?.model ?? "whisper-1"}
+                          onChange={(e) =>
+                            handleSaveConfigKey("stt.openai", "model", e.target.value || "whisper-1")
+                          }
+                          className="flex-1 rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
+                        >
+                          {(cfg.stt?.openai?.model ?? "whisper-1") &&
+                            !sttModels.includes(cfg.stt?.openai?.model ?? "whisper-1") && (
+                              <option value={cfg.stt?.openai?.model ?? "whisper-1"}>
+                                {cfg.stt?.openai?.model ?? "whisper-1"}
+                              </option>
+                            )}
+                          {sttModels.map((m) => (
+                            <option key={m} value={m}>
+                              {m}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => void loadSectionModels("stt")}
+                          disabled={loadingSttModels}
+                          className="flex items-center gap-1.5 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs text-text-muted hover:text-text disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <RefreshCw size={12} className={loadingSttModels ? "animate-spin" : ""} />
+                          Загрузить
+                        </button>
+                      </div>
+                      {sttModelsError && <p className="text-xs text-danger mt-1">{sttModelsError}</p>}
                     </Field>
                   )}
                 </div>

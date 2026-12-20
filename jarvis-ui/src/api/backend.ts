@@ -150,6 +150,27 @@ export async function listApiModels(config: ApiPresetConfig): Promise<ModelGroup
   );
 }
 
+/** Список моделей для секции конфига (llm/stt). API-ключ резолвится на стороне
+ * моста из config.yaml, поэтому фронтенду не нужно знать секреты. */
+export async function listSectionModels(section: "llm" | "stt"): Promise<ModelGroup[]> {
+  const response = await safeInvoke<{ ok: boolean; groups?: ModelGroup[]; error?: string }>(
+    "backend_list_section_models",
+    { section },
+  );
+  if (!response.ok) throw new Error(response.error ?? "Не удалось получить модели");
+  const groups = response.groups ?? [];
+  return groups.filter(
+    (g): g is ModelGroup =>
+      Boolean(
+        g &&
+        typeof g === "object" &&
+        typeof g.provider === "string" &&
+        Array.isArray(g.models) &&
+        g.models.length > 0,
+      ),
+  );
+}
+
 export async function getBackendTimers(): Promise<BackendTimer[]> {
   const response = await safeInvoke<{ ok: boolean; timers?: BackendTimer[]; error?: string }>("backend_timers");
   if (!response.ok) throw new Error(response.error ?? "Таймеры недоступны");
