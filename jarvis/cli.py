@@ -17,6 +17,8 @@ CLI для JARVIS — голосового ассистента
   jarvis voice list                   # список голосов Silero
   jarvis voice download v5_ru         # скачать модель Silero
   jarvis dictation                    # режим диктовки
+  jarvis dictation --toggle           # старт/стоп по хоткею
+  jarvis dictation --setup-shortcut   # назначить хоткей KDE Plasma
   jarvis service install              # systemd --user unit
   jarvis service remove               # удалить systemd unit
   jarvis -v                           # verbose режим
@@ -261,7 +263,44 @@ def cmd_voice(args):
 
 
 def cmd_dictation(args):
-    """Режим диктовки (голосовой ввод текста в активное окно)"""
+    """Режим диктовки (голосовой ввод текста в активное окно).
+
+    Без флагов — обычная сессия. Флаги для глобального хоткея:
+    ``--toggle`` (старт/стоп), ``--stop``, ``--status``, ``--setup-shortcut``.
+    """
+    from jarvis.modules import dictation as dmod
+
+    # Установка хоткея не требует запуска аудио/LLM
+    if getattr(args, "setup_shortcut", False):
+        from jarvis.modules import kde_shortcut
+
+        combo = getattr(args, "shortcut", None) or kde_shortcut.DEFAULT_SHORTCUT
+        path = kde_shortcut.install(combo)
+        print(f"✅ Хоткей диктовки: {combo}")
+        print(f"   .desktop: {path}")
+        print("   Проверь: System Settings → Shortcuts → JARVIS Dictation")
+        return
+
+    if getattr(args, "status", False):
+        pid = dmod.read_dictation_pid()
+        if pid:
+            print(f"🎤 Диктовка активна (PID {pid})")
+        else:
+            print("⏹ Диктовка не запущена")
+        return
+
+    if getattr(args, "stop", False):
+        if dmod.stop_dictation():
+            print("⏹ Диктовка остановлена")
+        else:
+            print("ℹ️ Диктовка не запущена")
+        return
+
+    if getattr(args, "toggle", False) and dmod.is_dictation_running():
+        dmod.stop_dictation()
+        print("⏹ Диктовка остановлена")
+        return
+
     from jarvis import Jarvis
 
     jarvis = Jarvis(
@@ -277,10 +316,9 @@ def cmd_dictation(args):
     print("   Голосовой ввод в активное окно")
     print("   Нажмите Ctrl+C для выхода")
     print("=" * 50 + "\n")
-    from jarvis.modules.dictation import dictation_loop
 
     try:
-        result = dictation_loop(jarvis.stt)
+        result = dmod.run_dictation_session(jarvis.stt)
         print(f"\n✅ Диктовка завершена, {len(result.split())} слов.")
     except KeyboardInterrupt:
         print("\n⏹ Диктовка прервана.")
@@ -466,6 +504,28 @@ def main():
     )
     p_dict.add_argument(
         "--config", type=str, default="config.yaml", help="Путь к конфигу"
+    )
+    p_dict.add_argument(
+        "--toggle",
+        action="store_true",
+        help="Старт/стоп по хоткею (повторный вызов останавливает сессию)",
+    )
+    p_dict.add_argument(
+        "--stop", action="store_true", help="Остановить активную диктовку"
+    )
+    p_dict.add_argument(
+        "--status", action="store_true", help="Показать статус диктовки"
+    )
+    p_dict.add_argument(
+        "--setup-shortcut",
+        action="store_true",
+        help="Установить глобальный хоткей KDE Plasma для диктовки",
+    )
+    p_dict.add_argument(
+        "--shortcut",
+        type=str,
+        default=None,
+        help="Комбинация клавиш для --setup-shortcut (по умолчанию Meta+Alt+D)",
     )
 
     # ── update ──

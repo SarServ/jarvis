@@ -5,15 +5,139 @@ VAD → запись → STT → ydotool/xdotool
 """
 
 import os
+import signal
 import time
 import logging
 import subprocess
+from pathlib import Path
 import numpy as np
 from typing import Optional, Callable
 
 from jarvis._env import sanitized_env
 
 logger = logging.getLogger(__name__)
+
+# Имя файла с PID активной сессии диктовки (нужно хоткею для toggle-режима)
+PID_FILE_NAME = "dictation.pid"
+
+
+# ── Состояние сессии (для запуска/остановки по хоткею) ───────────────────────
+
+
+def _runtime_dir() -> Path:
+    """Каталог для runtime-файлов сессии ($XDG_RUNTIME_DIR, иначе ~/.cache)."""
+    base = os.environ.get("XDG_RUNTIME_DIR") or os.path.join(
+        os.path.expanduser("~"), ".cache"
+    )
+    path = Path(base) / "jarvis"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _pid_file() -> Path:
+    return _runtime_dir() / PID_FILE_NAME
+
+
+def _pid_alive(pid: int) -> bool:
+    """True, если процесс с данным PID существует."""
+    try:
+        os.kill(pid, 0)
+    except PermissionError:
+        return True  # процесс есть, но не наш — считается живым
+    except OSError:
+        return False
+    return True
+
+
+def read_dictation_pid() -> Optional[int]:
+    """PID активной сессии диктовки или None.
+
+    Попутно удаляет протухший pid-файл, если процесс уже завершился.
+    """
+    pid_file = _pid_file()
+    try:
+        pid = int(pid_file.read_text().strip())
+    except (OSError, ValueError):
+        return None
+    if _pid_alive(pid):
+        return pid
+    try:
+        pid_file.unlink()
+    except OSError:
+        pass
+    return None
+
+
+def is_dictation_running() -> bool:
+    """True, если где-то идёт сессия диктовки."""
+    return read_dictation_pid() is not None
+
+
+def stop_dictation(wait: float = 2.0) -> bool:
+    """Шлёт SIGTERM активной сессии диктовки. True — если было что останавливать."""
+    pid = read_dictation_pid()
+    if pid is None:
+        return False
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return False
+    deadline = time.time() + wait
+    while time.time() < deadline:
+        if not _pid_alive(pid):
+            break
+        time.sleep(0.1)
+    return True
+
+
+def _notify(title: str, message: str) -> None:
+    """Показывает уведомление KDE через notify-send (best-effort)."""
+    try:
+        subprocess.run(["notify-send", title, message], timeout=5, env=sanitized_env())
+    except Exception:
+        pass
+
+
+def run_dictation_session(
+    stt,
+    stop_phrase_check: Optional[Callable[[str], bool]] = None,
+    on_text: Optional[Callable] = None,
+    use_notifications: bool = True,
+) -> str:
+    """Обёртка над dictation_loop: pid-файл, уведомления и обработка SIGTERM.
+
+    Нужна для запуска диктовки по глобальному хоткею: повторный вызов
+    (``jarvis dictation --toggle``) шлёт SIGTERM сюда, обработчик выставляет
+    флаг, и цикл завершается штатно, вернув распознанный текст.
+    """
+    stop_flag = {"stop": False}
+
+    def _on_signal(signum, frame):
+        stop_flag["stop"] = True
+
+    previous = signal.signal(signal.SIGTERM, _on_signal)
+    pid_file = _pid_file()
+    try:
+        pid_file.write_text(str(os.getpid()))
+        print("🎤 Диктовка… (повторный хоткей или Ctrl+C — стоп)")
+        if use_notifications:
+            _notify("JARVIS", "🎤 Диктовка: слушаю…")
+        try:
+            return dictation_loop(
+                stt,
+                on_text=on_text,
+                stop_phrase_check=stop_phrase_check,
+                stop_event=lambda: stop_flag["stop"],
+            )
+        finally:
+            if use_notifications:
+                _notify("JARVIS", "Диктовка завершена")
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        try:
+            pid_file.unlink()
+        except OSError:
+            pass
 
 
 def _type_text(text: str) -> bool:
