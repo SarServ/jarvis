@@ -9,9 +9,12 @@ config_loader / audio_pipeline / response_pipeline / conversation_manager
 
 from __future__ import annotations
 
+import difflib
 import logging
 import os
+import re
 import time
+from collections import deque
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Any, Optional
@@ -145,7 +148,14 @@ class Jarvis:
             on_mute=self.response.cancel_speech,
         )
         self.lifecycle = LifecycleManager()
-        self.dictation_stop_phrases = ("стоп диктовку", "закончить диктовку")
+        self.dictation_stop_phrases = (
+            "стоп диктовку",
+            "закончить диктовку",
+            "завершить диктовку",
+            "заверши диктовку",
+            "закончи диктовку",
+        )
+        self.dictation_start_phrase = "Включаю режим диктовки. Говорите текст."
 
         # Аттрибуты, на которые опираются тесты / public API
         self.tts: Any = None
@@ -156,6 +166,13 @@ class Jarvis:
         self.running = False
         self.last_speech_time = 0.0
         self.is_muted = muted
+
+        # Защита от «эха»: микрофон слышит собственную озвучку JARVIS и
+        # принимает её за новую команду (бесконечный самодиалог в continuous).
+        self._recent_replies: deque[str] = deque(maxlen=8)
+        self._echo_window = 8.0
+        self._echo_similarity = 0.7
+        self._post_speech_guard = 0.5
 
         if self.continuous:
             self.logger.info("  Режим: continuous (без wake word)")
@@ -273,6 +290,9 @@ class Jarvis:
 
                 if not text:
                     continue
+                if self._is_echo(text):
+                    self.logger.debug(f"🔇 Эхо собственной озвучки — игнорирую: {text}")
+                    continue
                 self.logger.info(f"👤 Запрос: {text}")
 
                 response = self._process_special(text)
@@ -291,8 +311,10 @@ class Jarvis:
                     # Continuous-режим тоже озвучивает: молчание выглядело
                     # как баг. Приглушение — через 'тихо' (__MUTE__).
                     self._speak(response)
-                    self.last_speech_time = time.time()
-                    self._multi_turn_loop(multi_turn_timeout, phrase_limit)
+                    # В continuous внешний цикл сам снова слушает — вложенный
+                    # multi-turn лишь размножал бы петлю и мешал Ctrl+C.
+                    if not self.continuous:
+                        self._multi_turn_loop(multi_turn_timeout, phrase_limit)
 
             except KeyboardInterrupt:
                 break
@@ -306,10 +328,17 @@ class Jarvis:
 
     def _multi_turn_loop(self, timeout: int, phrase_limit: int) -> None:
         """P15: убрана дублирующаяся проверка wake_word после первой петли."""
-        while True:
+        while self.running:
             print(f"\r💬 Жду продолжение ({timeout}с)...", end="", flush=True)
             follow_up = self._recognize(min(phrase_limit, timeout))
+            if not self.running:
+                return
             if not follow_up:
+                return
+            if self._is_echo(follow_up):
+                self.logger.debug(
+                    f"🔇 Эхо собственной озвучки — игнорирую: {follow_up}"
+                )
                 return
             if self.conversation.has_wake_in_follow_up(follow_up):
                 detected, stripped_query = self.conversation.detect_wake(follow_up)
@@ -330,9 +359,53 @@ class Jarvis:
             self._speak(resp)
 
     def _recognize(self, phrase_limit: int) -> Optional[str]:
-        # Не слушаем собственный голос: дожидаемся опустошения очереди TTS.
+        # Не слушаем собственный голос: дожидаемся опустошения очереди TTS,
+        # затем даём акустическому эху в комнате затихнуть и сбрасываем VAD.
         self.response.wait_for_speech()
+        self._settle_after_speech()
+        self._reset_vad()
         return self.audio.recognize(phrase_limit, on_partial=self._on_partial)
+
+    def _settle_after_speech(self) -> None:
+        """Небольшая пауза после озвучки, чтобы микрофон не поймал её эхо."""
+        if not self.last_speech_time:
+            return
+        if time.time() - self.last_speech_time > self._echo_window:
+            return
+        if self._post_speech_guard > 0:
+            time.sleep(self._post_speech_guard)
+
+    def _reset_vad(self) -> None:
+        """Сброс буфера VAD, чтобы эхо прошлой фразы не открывало захват."""
+        stt = getattr(self.audio, "stt", None)
+        vad = getattr(stt, "vad_iterator", None)
+        if vad is not None and hasattr(vad, "reset"):
+            try:
+                vad.reset()
+            except Exception as e:  # noqa: BLE001 — сброс не критичен
+                self.logger.debug(f"VAD reset: {e}")
+
+    @staticmethod
+    def _normalize_for_echo(text: str) -> str:
+        cleaned = re.sub(r"[^\w\s]+", " ", (text or "").lower(), flags=re.UNICODE)
+        return " ".join(cleaned.split())
+
+    def _is_echo(self, text: str) -> bool:
+        """True, если фраза похожа на недавний ответ JARVIS (акустическое эхо)."""
+        norm = self._normalize_for_echo(text)
+        if not norm or not self._recent_replies:
+            return False
+        if time.time() - self.last_speech_time > self._echo_window:
+            return False
+        for recent in self._recent_replies:
+            if not recent:
+                continue
+            if norm == recent or norm in recent or recent in norm:
+                return True
+            ratio = difflib.SequenceMatcher(None, norm, recent).ratio()
+            if ratio >= self._echo_similarity:
+                return True
+        return False
 
     def _on_partial(self, text: str) -> None:
         if self.verbose:
@@ -363,7 +436,7 @@ class Jarvis:
             self.running = False
             return "Завершаю работу, сэр."
         if parsed == "__DICTATE__":
-            self._speak("Включаю режим диктовки. Говорите текст.")
+            self._speak(self.dictation_start_phrase)
             from jarvis.modules.dictation import dictation_loop
 
             try:
@@ -371,6 +444,8 @@ class Jarvis:
                     self.stt,
                     on_text=self._on_dictation_text,
                     stop_phrase_check=self._is_dictation_stop,
+                    ignore_phrases=[self.dictation_start_phrase],
+                    idle_timeout=10.0,
                 )
                 return "Диктовка завершена."
             except Exception as e:
@@ -417,6 +492,10 @@ class Jarvis:
 
     def _speak(self, text: str) -> None:
         self.response.speak(text)
+        norm = self._normalize_for_echo(text)
+        if norm:
+            self._recent_replies.append(norm)
+            self.last_speech_time = time.time()
 
     def process_query(self, query: str) -> str:
         return self.response.process_query(query)

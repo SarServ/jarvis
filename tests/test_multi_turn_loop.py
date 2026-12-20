@@ -10,6 +10,7 @@ from unittest.mock import MagicMock
 
 def test_multi_turn_wake_word_stripped_and_processed(jarvis_instance):
     j = jarvis_instance
+    j.running = True
     j._recognize = MagicMock(side_effect=["джарвис какая погода", None])
     j.process_query = MagicMock(return_value="Погода ясная")
     j._speak = MagicMock()
@@ -23,6 +24,7 @@ def test_multi_turn_wake_word_stripped_and_processed(jarvis_instance):
 
 def test_multi_turn_bare_wake_word_returns(jarvis_instance):
     j = jarvis_instance
+    j.running = True
     j._recognize = MagicMock(side_effect=["джарвис"])
     j.process_query = MagicMock()
     j._speak = MagicMock()
@@ -35,6 +37,7 @@ def test_multi_turn_bare_wake_word_returns(jarvis_instance):
 
 def test_multi_turn_special_command_processed(jarvis_instance):
     j = jarvis_instance
+    j.running = True
     j._recognize = MagicMock(side_effect=["тихо"])
     j._process_special = MagicMock(return_value="Хорошо, сэр. Я замолкаю.")
     j.process_query = MagicMock()
