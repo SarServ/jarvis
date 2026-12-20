@@ -4,7 +4,9 @@
 VAD → запись → STT → ydotool/xdotool
 """
 
+import difflib
 import os
+import re
 import signal
 import shutil
 import time
@@ -199,19 +201,114 @@ def _ensure_ydotoold(socket_path: str, wait: float = 2.0) -> bool:
     return _wait_socket(socket_path, wait)
 
 
+def _paste_via_clipboard(text: str, env: dict) -> bool:
+    """Вставляет текст через буфер обмена и Ctrl+V.
+
+    ``ydotool type`` печатает по keycode в жёстко зашитой US-раскладке и
+    превращает кириллицу в мусор («ю ю-»). Поэтому Unicode-текст кладём в
+    буфер обмена (``wl-copy``) и посылаем Ctrl+V через ``ydotool key``.
+    Прежнее содержимое буфера восстанавливается после вставки.
+    """
+    if not shutil.which("wl-copy"):
+        return False
+    socket_path = _ydotool_socket_path()
+    if not (shutil.which("ydotool") and _ensure_ydotoold(socket_path)):
+        return False
+
+    # Сохраняем прежний буфер, чтобы вернуть его после вставки.
+    old: Optional[str] = None
+    if shutil.which("wl-paste"):
+        try:
+            res = subprocess.run(
+                ["wl-paste", "--no-newline"],
+                timeout=5,
+                env=env,
+                capture_output=True,
+                text=True,
+            )
+            if res.returncode == 0:
+                old = res.stdout
+        except Exception as e:  # noqa: BLE001
+            logger.debug(f"wl-paste: {e}")
+
+    env_yd = dict(env)
+    env_yd["YDOTOOL_SOCKET"] = socket_path
+    try:
+        # wl-copy форкает ребёнка, который держит унаследованный PIPE, поэтому
+        # capture_output приводит к вечному ожиданию EOF и таймауту. Текст
+        # передаём через stdin, потоки отправляем в DEVNULL.
+        res = subprocess.run(
+            ["wl-copy"],
+            input=text,
+            timeout=5,
+            env=env,
+            text=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        if res.returncode != 0:
+            logger.warning("⚠️ wl-copy не сработал (код %s)", res.returncode)
+            return False
+
+        # Ctrl+V: 29 = KEY_LEFTCTRL, 47 = KEY_V.
+        res = subprocess.run(
+            ["ydotool", "key", "29:1", "47:1", "47:0", "29:0"],
+            timeout=10,
+            env=env_yd,
+            capture_output=True,
+            text=True,
+        )
+        if res.returncode != 0:
+            logger.warning(
+                "⚠️ ydotool key (Ctrl+V) не сработал: %s",
+                (res.stderr or "").strip()[:200],
+            )
+            return False
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"❌ Вставка через буфер обмена: {e}")
+        return False
+
+    # Даём приложению прочитать буфер, затем возвращаем прежнее содержимое.
+    if old is not None:
+        time.sleep(0.4)
+        try:
+            subprocess.run(
+                ["wl-copy"],
+                input=old,
+                timeout=5,
+                env=env,
+                text=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except Exception as e:  # noqa: BLE001
+            logger.debug(f"wl-copy (restore): {e}")
+    return True
+
+
 def _type_text(text: str) -> bool:
     """
     Печатает текст в активное окно.
 
-    Порядок бэкендов: ydotool (Wayland/KDE, демон поднимается автоматически)
-    → wtype (wlroots) → xdotool (X11/XWayland). True — если сработал хотя бы один.
+    Порядок бэкендов:
+      1) буфер обмена + Ctrl+V (wl-copy + ydotool key) — Unicode-safe и не
+         зависит от раскладки (ydotool type печатает по keycode в US и ломает
+         кириллицу);
+      2) ydotool type (ASCII, Wayland/KDE, демон поднимается автоматически);
+      3) wtype (wlroots);
+      4) xdotool (X11/XWayland).
+    True — если сработал хотя бы один.
     """
     if not text.strip():
         return True
 
     env = sanitized_env()
 
-    # 1) ydotool — основной путь на KDE Wayland
+    # 1) Буфер обмена + Ctrl+V — единственный Unicode-безопасный путь.
+    if _paste_via_clipboard(text, env):
+        return True
+
+    # 2) ydotool type — основной путь для ASCII на KDE Wayland
     if shutil.which("ydotool"):
         socket_path = _ydotool_socket_path()
         if _ensure_ydotoold(socket_path):
@@ -239,7 +336,7 @@ def _type_text(text: str) -> bool:
                 socket_path,
             )
 
-    # 2) wtype — работает на wlroots-композиторах
+    # 3) wtype — работает на wlroots-композиторах
     if shutil.which("wtype"):
         try:
             res = subprocess.run(
@@ -255,7 +352,7 @@ def _type_text(text: str) -> bool:
         except Exception as e:  # noqa: BLE001
             logger.debug(f"wtype: {e}")
 
-    # 3) xdotool — X11/XWayland
+    # 4) xdotool — X11/XWayland
     if shutil.which("xdotool"):
         try:
             res = subprocess.run(
@@ -279,6 +376,30 @@ def _type_text(text: str) -> bool:
     return False
 
 
+def _normalize_phrase(text: str) -> str:
+    """Нормализует фразу для сравнения: нижний регистр, без пунктуации."""
+    cleaned = re.sub(r"[^\w\s]+", " ", (text or "").lower(), flags=re.UNICODE)
+    return " ".join(cleaned.split())
+
+
+def _is_ignored_phrase(text: str, ignore_phrases: Optional[list[str]]) -> bool:
+    """True, если фраза — эхо собственной озвучки JARVIS (её надо пропустить)."""
+    if not ignore_phrases:
+        return False
+    norm = _normalize_phrase(text)
+    if not norm:
+        return False
+    for phrase in ignore_phrases:
+        p = _normalize_phrase(phrase)
+        if not p:
+            continue
+        if norm == p or norm in p or p in norm:
+            return True
+        if difflib.SequenceMatcher(None, norm, p).ratio() >= 0.7:
+            return True
+    return False
+
+
 def dictation_loop(
     stt,
     on_text: Optional[Callable] = None,
@@ -286,6 +407,8 @@ def dictation_loop(
     max_duration: int = 60,
     stop_phrase_check: Optional[Callable[[str], bool]] = None,
     stop_event: Optional[Callable[[], bool]] = None,
+    ignore_phrases: Optional[list[str]] = None,
+    idle_timeout: float = 10.0,
 ) -> str:
     """
     Цикл диктовки:
@@ -303,6 +426,9 @@ def dictation_loop(
         stop_phrase_check: Проверка каждой финализированной фразы;
             True → диктовка завершается (стоп-фраза НЕ печатается и НЕ
             попадает в результат)
+        ignore_phrases: Фразы, которые нужно пропускать (эхо собственной
+            озвучки JARVIS, например объявление старта диктовки)
+        idle_timeout: Автостоп после стольких секунд тишины (0 — выключено)
 
     Returns:
         Полный распознанный текст (без стоп-фразы)
@@ -348,6 +474,7 @@ def dictation_loop(
             speech_detected = False
             silence_timer = 0.0
             start_time = time.time()
+            last_activity = time.time()
 
             while stream.is_active():
                 if stop_event is not None and stop_event():
@@ -356,6 +483,10 @@ def dictation_loop(
 
                 if time.time() - start_time > max_duration:
                     logger.info("⏱️ Макс. время диктовки")
+                    break
+
+                if idle_timeout and time.time() - last_activity > idle_timeout:
+                    logger.info(f"⏱️ Тишина {idle_timeout:.0f} с — завершаю диктовку")
                     break
 
                 data = stream.read(2048, exception_on_overflow=False)
@@ -374,6 +505,7 @@ def dictation_loop(
                 if vad_result["start"]:
                     speech_detected = True
                     silence_timer = 0
+                    last_activity = time.time()
                     print("\r🎤 [[говорит]]", end="", flush=True)
 
                 if vad_result["end"]:
@@ -394,8 +526,13 @@ def dictation_loop(
 
                             # Транскрибация через STT-движок
                             text = _transcribe(stt, segment)
+                            last_activity = time.time()
 
                             if text:
+                                # Эхо собственной озвучки JARVIS — пропускаем.
+                                if _is_ignored_phrase(text, ignore_phrases):
+                                    logger.info(f"🔇 Пропускаю эхо озвучки: {text}")
+                                    continue
                                 # Голосовая команда остановки — выходим,
                                 # не печатая саму стоп-фразу
                                 if stop_phrase_check is not None and stop_phrase_check(
@@ -438,7 +575,11 @@ def dictation_loop(
     if current_segment:
         segment = np.concatenate(current_segment)
         text = _transcribe(stt, segment)
-        if text and (stop_phrase_check is None or not stop_phrase_check(text)):
+        if (
+            text
+            and not _is_ignored_phrase(text, ignore_phrases)
+            and (stop_phrase_check is None or not stop_phrase_check(text))
+        ):
             full_text.append(text)
             _type_text(text + " ")
 

@@ -7,11 +7,15 @@
 стерео→моно, ресемплинг (audioop.ratecv) и нормализация громкости.
 """
 
-import audioop
 import logging
 from typing import Any, Optional, Tuple
 
 import numpy as np
+
+try:
+    import audioop
+except ModuleNotFoundError:  # Python 3.13+ без пакета audioop-lts
+    audioop = None  # type: ignore[assignment]
 
 try:
     import pyaudio
@@ -19,6 +23,13 @@ except ImportError:
     pyaudio = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
+
+if audioop is None:
+    logger.warning(
+        "⚠️ Модуль audioop недоступен (удалён из stdlib на Python 3.13+). "
+        "Использую numpy-ресемплинг. Установите audioop-lts или запускайте "
+        "JARVIS из проекта venv: ./venv/bin/python -m jarvis run"
+    )
 
 
 class BaseSTT:
@@ -250,11 +261,26 @@ class BaseSTT:
     @staticmethod
     def _resample_pcm16(data: bytes, src_rate: int, dst_rate: int) -> np.ndarray:
         """Ресемплинг PCM16 с anti-aliasing (audioop.ratecv); identity при
-        равных частотах. Возвращает int16-массив."""
+        равных частотах. Возвращает int16-массив.
+
+        Если audioop недоступен (Python 3.13+ без audioop-lts), используется
+        линейная интерполяция на numpy — без anti-aliasing, но без падения.
+        """
         if src_rate == dst_rate:
             return np.frombuffer(data, dtype=np.int16)
-        converted, _ = audioop.ratecv(data, 2, 1, src_rate, dst_rate, None)
-        return np.frombuffer(converted, dtype=np.int16)
+        if audioop is not None:
+            converted, _ = audioop.ratecv(data, 2, 1, src_rate, dst_rate, None)
+            return np.frombuffer(converted, dtype=np.int16)
+        samples = np.frombuffer(data, dtype=np.int16).astype(np.float32)
+        if samples.size == 0:
+            return np.empty(0, dtype=np.int16)
+        n_out = int(round(samples.size * dst_rate / src_rate))
+        if n_out <= 0:
+            return np.empty(0, dtype=np.int16)
+        x_src = np.arange(samples.size, dtype=np.float64)
+        x_dst = np.linspace(0.0, float(samples.size - 1), n_out)
+        resampled = np.interp(x_dst, x_src, samples)
+        return np.clip(np.round(resampled), -32768, 32767).astype(np.int16)
 
     @staticmethod
     def _normalize_volume(

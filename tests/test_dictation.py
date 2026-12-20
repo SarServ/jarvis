@@ -4,7 +4,13 @@ Tests for jarvis/modules/dictation.py (BACKEND-BUG-6).
 
 from unittest.mock import MagicMock, patch
 
-from jarvis.modules.dictation import _type_text, dictation_loop
+from jarvis.modules.dictation import (
+    _is_ignored_phrase,
+    _normalize_phrase,
+    _paste_via_clipboard,
+    _type_text,
+    dictation_loop,
+)
 
 
 class TestTypeText:
@@ -78,6 +84,94 @@ class TestTypeText:
         with patch("subprocess.run") as mock_run:
             assert _type_text("hello") is False
             mock_run.assert_not_called()
+
+
+class TestClipboardPaste:
+    """Вставка Unicode через буфер обмена (кириллица ломалась в ydotool type)."""
+
+    def _fake_which(self, available):
+        def _which(name):
+            return f"/usr/bin/{name}" if name in available else None
+
+        return _which
+
+    def test_type_text_pastes_unicode_via_clipboard(self, monkeypatch):
+        monkeypatch.setattr(
+            "jarvis.modules.dictation.shutil.which",
+            self._fake_which({"wl-copy", "wl-paste", "ydotool"}),
+        )
+        monkeypatch.setattr(
+            "jarvis.modules.dictation._ensure_ydotoold", lambda *a, **k: True
+        )
+        monkeypatch.setattr("jarvis.modules.dictation.time.sleep", lambda *a: None)
+        calls = []
+
+        def fake_run(args, *a, **k):
+            calls.append((args, k))
+            return MagicMock(returncode=0, stderr="", stdout="")
+
+        with patch("subprocess.run", side_effect=fake_run):
+            assert _type_text("Привет, мир") is True
+
+        # Текст положен в буфер обмена (wl-copy читает его из stdin).
+        assert any(
+            args[0] == "wl-copy" and kw.get("input") == "Привет, мир"
+            for args, kw in calls
+        )
+        # И отправлен Ctrl+V через ydotool key (29=Ctrl, 47=V).
+        assert any(
+            args[0] == "ydotool"
+            and args[1] == "key"
+            and "29:1" in args
+            and "47:1" in args
+            for args, kw in calls
+        )
+        # wl-copy форкает ребёнка и держит PIPE — capture_output недопустим.
+        assert all(
+            not kw.get("capture_output") for args, kw in calls if args[0] == "wl-copy"
+        )
+
+    def test_paste_via_clipboard_false_without_wl_copy(self, monkeypatch):
+        monkeypatch.setattr(
+            "jarvis.modules.dictation.shutil.which", self._fake_which({"ydotool"})
+        )
+        assert _paste_via_clipboard("Привет", {}) is False
+
+    def test_paste_via_clipboard_false_without_ydotoold(self, monkeypatch):
+        monkeypatch.setattr(
+            "jarvis.modules.dictation.shutil.which",
+            self._fake_which({"wl-copy", "ydotool"}),
+        )
+        monkeypatch.setattr(
+            "jarvis.modules.dictation._ensure_ydotoold", lambda *a, **k: False
+        )
+        assert _paste_via_clipboard("Привет", {}) is False
+
+
+class TestIgnoredPhrases:
+    """Фильтр эха собственной озвучки JARVIS в диктовке."""
+
+    def test_normalize_phrase(self):
+        assert _normalize_phrase("Привет, мир!") == "привет мир"
+        assert _normalize_phrase("  Хорошо,   Хорошо. ") == "хорошо хорошо"
+        assert _normalize_phrase("") == ""
+        assert _normalize_phrase("...") == ""
+
+    def test_is_ignored_phrase_matches_echo(self):
+        phrases = ["Включаю режим диктовки. Говорите текст."]
+        assert _is_ignored_phrase("Диктовки. Говорите текст.", phrases) is True
+        assert (
+            _is_ignored_phrase("Включаю режим диктовки, говорите текст", phrases)
+            is True
+        )
+
+    def test_is_ignored_phrase_rejects_real_speech(self):
+        phrases = ["Включаю режим диктовки. Говорите текст."]
+        assert _is_ignored_phrase("найди расписание поездов", phrases) is False
+
+    def test_is_ignored_phrase_no_phrases(self):
+        assert _is_ignored_phrase("что угодно", None) is False
+        assert _is_ignored_phrase("что угодно", []) is False
 
 
 class TestDictationLoop:

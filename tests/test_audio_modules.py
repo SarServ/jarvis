@@ -449,6 +449,22 @@ class TestSTTBase:
         out = BaseSTT._resample_pcm16(data, 48000, 16000)
         assert len(np.frombuffer(out, dtype=np.int16)) == 1600
 
+    def test_resample_numpy_fallback_without_audioop(self, monkeypatch):
+        import numpy as np
+
+        import jarvis.modules.stt_base as stt_base
+        from jarvis.modules.stt_base import BaseSTT
+
+        monkeypatch.setattr(stt_base, "audioop", None)
+        data = np.arange(4800, dtype=np.int16).tobytes()
+        out = BaseSTT._resample_pcm16(data, 48000, 16000)
+        assert isinstance(out, np.ndarray)
+        assert out.dtype == np.int16
+        assert len(out) == 1600
+        # Identity-путь не зависит от audioop.
+        same = BaseSTT._resample_pcm16(data, 16000, 16000)
+        assert len(np.frombuffer(same, dtype=np.int16)) == 4800
+
     def test_normalize_quiet_signal_amplified(self):
         import numpy as np
 
@@ -671,21 +687,19 @@ class _FakeSTT:
 
 
 class TestDictationStopPhrase:
-    def _run_loop(self, results, script, monkeypatch, silence_timeout=0.0):
+    def _run_loop(
+        self, results, script, monkeypatch, silence_timeout=0.0, **loop_kwargs
+    ):
         from jarvis.modules import dictation as dict_mod
 
-        typed_calls = []
+        typed = []
 
-        def fake_run(args, **kw):
-            typed_calls.append(args)
+        def fake_type(text):
+            typed.append(text)
+            return True
 
-            class R:
-                returncode = 0
-
-            return R()
-
-        monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
-        monkeypatch.setattr(dict_mod.subprocess, "run", fake_run)
+        # Мокаем сам ввод текста: тест про диктовку, а не про бэкенд печати.
+        monkeypatch.setattr(dict_mod, "_type_text", fake_type)
 
         with (
             patch("pyaudio.PyAudio") as mock_pa,
@@ -705,8 +719,9 @@ class TestDictationStopPhrase:
                 stop_phrase_check=lambda t: (
                     t.strip().lower() in ("стоп диктовку", "закончить диктовку")
                 ),
+                **loop_kwargs,
             )
-        return result, on_text, typed_calls
+        return result, on_text, typed
 
     def test_stop_phrase_ends_dictation_and_not_typed(self, monkeypatch):
         result, on_text, typed = self._run_loop(
@@ -717,15 +732,48 @@ class TestDictationStopPhrase:
         assert result == "привет мир"
         assert on_text == ["привет мир"]
         # Стоп-фраза НЕ напечатана в окно
-        assert len(typed) == 1
-        assert "привет мир " in typed[0]
-        assert all("стоп диктовку" not in " ".join(map(str, t)) for t in typed)
+        assert typed == ["привет мир "]
 
     def test_stop_phrase_as_first_phrase_types_nothing(self, monkeypatch):
         result, on_text, typed = self._run_loop(
             ["закончить диктовку"],
             [_VAD_START, _VAD_MID, _VAD_END],
             monkeypatch,
+        )
+        assert result == ""
+        assert on_text == []
+        assert typed == []
+
+    def test_ignore_phrases_skips_own_tts_echo(self, monkeypatch):
+        """Эхо стартовой фразы JARVIS не попадает в результат и не печатается."""
+        result, on_text, typed = self._run_loop(
+            ["Включаю режим диктовки. Говорите текст.", "привет мир", "стоп диктовку"],
+            [
+                _VAD_START,
+                _VAD_MID,
+                _VAD_END,
+                _VAD_MID,
+                _VAD_START,
+                _VAD_END,
+                _VAD_MID,
+                _VAD_START,
+                _VAD_END,
+                _VAD_MID,
+            ],
+            monkeypatch,
+            ignore_phrases=["Включаю режим диктовки. Говорите текст."],
+        )
+        assert result == "привет мир"
+        assert on_text == ["привет мир"]
+        assert typed == ["привет мир "]
+
+    def test_idle_timeout_stops_dictation(self, monkeypatch):
+        """После idle_timeout тишины диктовка завершается сама."""
+        result, on_text, typed = self._run_loop(
+            [],
+            [_VAD_MID] * 50,
+            monkeypatch,
+            idle_timeout=0.05,
         )
         assert result == ""
         assert on_text == []
