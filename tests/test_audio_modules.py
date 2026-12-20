@@ -1,6 +1,6 @@
 """P18: unit tests для audio-pipeline модулей (stt, stt_whisper, tts, vad, dictation).
 
-Эти модули в production'е тащат за собой torch / vosk / faster-whisper /
+Эти модули в production'е тащат за собой torch / faster-whisper /
 silero-vad / pyaudio — гигабайты весов и нативные библиотеки. Тесты
 здесь работают через monkeypatch'ить heavy deps в sys.modules до import'а
 тестируемого модуля. Реальные модели не скачиваются, реальный микрофон
@@ -9,12 +9,8 @@ silero-vad / pyaudio — гигабайты весов и нативные би�
 Покрытие фокусное (3-5 тестов на модуль), а не «100% line coverage».
 """
 
-import json
-
-import pytest
 import sys
 import types
-import wave
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -45,14 +41,6 @@ def _ensure_stub(name: str, attrs: dict | None = None):
     sys.modules[name] = mod
 
 
-# vosk
-_ensure_stub(
-    "vosk",
-    {
-        "Model": MagicMock(),
-        "KaldiRecognizer": MagicMock(),
-    },
-)
 # faster_whisper
 _ensure_stub("faster_whisper", {"WhisperModel": MagicMock()})
 # silero_vad (используется как `silero_vad` через torch.hub.load в реальности —
@@ -120,94 +108,6 @@ class TestVAD:
 
 
 # ──────────────────────────────────────────────────────────
-# Vosk STT
-# ──────────────────────────────────────────────────────────
-
-
-class TestVoskSTT:
-    def _make_stt(self):
-        with (
-            patch("jarvis.modules.stt.Model") as mock_model,
-            patch("jarvis.modules.stt.KaldiRecognizer") as mock_kr,
-            patch("jarvis.modules.stt.pyaudio.PyAudio") as mock_pa,
-        ):
-            mock_model.return_value = MagicMock()
-            mock_kr.return_value = MagicMock()
-            mock_pa.return_value = MagicMock()
-            from jarvis.modules.stt import VoskSTT
-
-            stt = VoskSTT(
-                model_path="/nonexistent",
-                sample_rate=16000,
-                device_name=None,
-                use_vad=False,
-            )
-            return stt
-
-    def test_recognize_from_file_rejects_wrong_format(self, tmp_path):
-        """P4: wave.open в context manager. Возвращает '' для нивалидного
-        формата БЕЗ утечки FD."""
-        stt = self._make_stt()
-        # Создаём WAV с неправильным форматом (44100 Hz, stereo)
-        bad = tmp_path / "bad.wav"
-        with wave.open(str(bad), "wb") as w:
-            w.setnchannels(2)
-            w.setsampwidth(2)
-            w.setframerate(44100)
-            w.writeframes(b"\x00" * 100)
-        result = stt.recognize_from_file(str(bad))
-        assert result == ""
-
-    def test_recognize_from_file_closes_fd_on_format_error(self, tmp_path):
-        """P4: убеждаемся что FD закрывается. Многократные вызовы на
-        невалидном файле не должны течь."""
-        import resource
-
-        stt = self._make_stt()
-        bad = tmp_path / "bad.wav"
-        with wave.open(str(bad), "wb") as w:
-            w.setnchannels(2)
-            w.setsampwidth(2)
-            w.setframerate(44100)
-            w.writeframes(b"\x00" * 100)
-
-        import os
-
-        def _fd_count() -> int:
-            try:
-                return len(os.listdir("/proc/self/fd"))
-            except OSError:  # не-Linux
-                return resource.getrlimit(resource.RLIMIT_NOFILE)[0]
-
-        before = _fd_count()
-        for _ in range(100):
-            stt.recognize_from_file(str(bad))
-        # Контекст-менеджер: 100 вызовов не должны оставить ни одного
-        # лишнего FD (допуск +2 на транзиентные).
-        assert _fd_count() <= before + 2
-
-    def test_stt_has_close_method(self):
-        stt = self._make_stt()
-        assert hasattr(stt, "close")
-        stt.close()  # not raise
-
-    def test_recognize_from_mic_cleans_up_on_stop_stream_error(self):
-        stt = self._make_stt()
-        mock_stream = MagicMock()
-        mock_stream.is_active.return_value = False
-        mock_stream.stop_stream.side_effect = RuntimeError("stop stream failed")
-        stt.audio.open.return_value = mock_stream
-        stt.vad_iterator = MagicMock()
-        stt.recognizer.FinalResult.return_value = "{}"
-
-        # Should safely close stream and reset vad iterator despite stop_stream failure
-        stt.recognize_from_mic(phrase_time_limit=1)
-
-        mock_stream.close.assert_called_once()
-        stt.vad_iterator.reset.assert_called_once()
-
-
-# ──────────────────────────────────────────────────────────
 # Whisper STT
 # ──────────────────────────────────────────────────────────
 
@@ -269,41 +169,6 @@ class TestWhisperSTT:
 # ──────────────────────────────────────────────────────────
 # TTS
 # ──────────────────────────────────────────────────────────
-
-
-class TestPiperLibAutoDetect:
-    """P13: _auto_detect_piper_lib_path не зависит от Steam-пути."""
-
-    def test_returns_none_when_nothing_found(self, monkeypatch):
-        from jarvis.modules import tts
-
-        # Никаких реальных бинарей
-        monkeypatch.setattr(tts.shutil, "which", lambda x: None)
-        monkeypatch.setattr(tts, "subprocess", MagicMock())
-        # Steam-fallback (существует на CachyOS) уводим в tmp — иначе
-        # тест зависим от машины
-        monkeypatch.setattr(tts, "_STEAM_PIPER_PATH", Path("/nonexistent-steam"))
-        # Пустой список кандидатов: искать негде, ldconfig/which отключены
-        result = tts._auto_detect_piper_lib_path(candidates=[])
-        assert result is None
-
-    def test_falls_back_through_chain(self, monkeypatch, tmp_path):
-        from jarvis.modules import tts
-
-        # 1. ldconfig fails
-        # 2. Стандартные пути не содержат libpiper
-        # 3. piper-бинарь не найден
-        # 4. Steam path тоже отсутствует
-        monkeypatch.setattr(tts.shutil, "which", lambda x: None)
-        monkeypatch.setattr(tts, "subprocess", MagicMock())
-        # Подсовываем фейковую libpiper в кастомный путь — единственный
-        # кандидат; детект обязан найти именно его (реальные /usr/lib
-        # не участвуют, тест детерминирован).
-        fake_dir = tmp_path / "custom-lib"
-        fake_dir.mkdir()
-        (fake_dir / "libpiper.so").write_text("fake")
-        result = tts._auto_detect_piper_lib_path(candidates=[fake_dir])
-        assert result == str(fake_dir)
 
 
 class TestGTTSTempFile:
@@ -398,7 +263,7 @@ class TestTTSWorkerLock:
 
 
 class TestDictation:
-    def test_type_text_uses_wtype_on_wayland(self, monkeypatch):
+    def test_type_text_uses_ydotool_on_wayland(self, monkeypatch):
         from jarvis.modules import dictation
 
         calls = []
@@ -415,7 +280,7 @@ class TestDictation:
         monkeypatch.setattr(dictation.subprocess, "run", fake_run)
         dictation._type_text("hello")
         assert calls, "subprocess.run was not called"
-        assert calls[0][0] == "wtype"
+        assert calls[0][0] == "ydotool"
 
     def test_type_text_uses_xdotool_on_x11(self, monkeypatch):
         from jarvis.modules import dictation
@@ -744,17 +609,14 @@ class _FakeDictationStream:
         return not self.closed
 
 
-class _FakeSTTVosk:
+class _FakeSTT:
     """STT-дубка для dictation_loop: отдаёт заготовленные фразы."""
 
     def __init__(self, results):
         self.results = list(results)
-        rec = MagicMock()
-        rec.AcceptWaveform.return_value = True
-        rec.Result.side_effect = lambda: json.dumps(
-            {"text": self.results.pop(0) if self.results else ""}
-        )
-        self.recognizer = rec
+
+    def _transcribe_array(self, audio, **kwargs):
+        return self.results.pop(0) if self.results else ""
 
 
 class TestDictationStopPhrase:
@@ -785,7 +647,7 @@ class TestDictationStopPhrase:
             mock_pa.return_value.open.return_value = _FakeDictationStream()
             on_text = []
             result = dict_mod.dictation_loop(
-                _FakeSTTVosk(results),
+                _FakeSTT(results),
                 on_text=on_text.append,
                 silence_timeout=silence_timeout,
                 max_duration=5,
@@ -817,48 +679,3 @@ class TestDictationStopPhrase:
         assert result == ""
         assert on_text == []
         assert typed == []
-
-
-class TestVoskEngineFriendlyError:
-    """vosk не установлен → понятная ошибка с путями решения,
-    а не голый ImportError из глубин stt.py."""
-
-    def test_vosk_engine_missing_package(self, monkeypatch):
-        import sys
-
-        from jarvis.audio_pipeline import AudioPipeline
-
-        config = {"stt": {"engine": "vosk", "vosk": {"model_path": "auto"}}}
-        pipeline = AudioPipeline(config)
-        # None в sys.modules заставляет import raise ImportError —
-        # детерминированная эмуляция "vosk не установлен"
-        monkeypatch.setitem(sys.modules, "jarvis.modules.stt", None)
-        with pytest.raises(RuntimeError, match="whisper"):
-            pipeline.start()
-
-
-class TestPiperTTSTimeout:
-    """PiperTTS.speak timeout handling."""
-
-    def test_piper_speak_timeout(self, monkeypatch, tmp_path):
-        import subprocess
-        from jarvis.modules import tts
-
-        piper = tts.PiperTTS.__new__(tts.PiperTTS)
-        piper.binary_path = "/usr/bin/piper"
-        piper.model_path = tmp_path / "model.onnx"
-        piper.config_path = None
-        piper.speaker_id = -1
-        piper.length_scale = 1.0
-        piper.lib_path = None
-
-        mock_proc = MagicMock()
-        mock_proc.communicate.side_effect = subprocess.TimeoutExpired(
-            cmd="piper", timeout=30
-        )
-        monkeypatch.setattr(subprocess, "Popen", lambda *a, **kw: mock_proc)
-
-        res = piper.speak("Привет мир", play=False)
-        assert res is False
-        mock_proc.kill.assert_called_once()
-        assert mock_proc.communicate.call_count == 2

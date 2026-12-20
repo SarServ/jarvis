@@ -25,12 +25,6 @@ class AudioConfig(BaseModel):
     output: AudioOutputConfig = Field(default_factory=AudioOutputConfig)
 
 
-class VoskConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")  # опечатка в ключе = ошибка валидации
-    model_path: str = "auto"
-    model_size: str = "small-ru"
-
-
 class WhisperConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")  # опечатка в ключе = ошибка валидации
     model_path: Optional[str] = None
@@ -59,9 +53,8 @@ class OpenAISTTConfig(BaseModel):
 
 class STTConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")  # опечатка в ключе = ошибка валидации
-    engine: str = "vosk"
+    engine: str = "openai"
     sample_rate: int = 16000
-    vosk: VoskConfig = Field(default_factory=VoskConfig)
     whisper: WhisperConfig = Field(default_factory=WhisperConfig)
     openai: OpenAISTTConfig = Field(default_factory=OpenAISTTConfig)
     wake_word: str = "джарвис"
@@ -71,13 +64,13 @@ class STTConfig(BaseModel):
     wake_mode: str = "classic"
     continuous: bool = False
     # Секунд тишины для завершения фразы; None → дефолт движка
-    # (vosk 2.0, whisper 1.0)
+    # (whisper/openai 1.0)
     silence_threshold: Optional[float] = None
 
     @field_validator("engine")
     @classmethod
     def validate_engine(cls, v: str) -> str:
-        allowed = ("vosk", "whisper", "openai")
+        allowed = ("whisper", "openai")
         if v not in allowed:
             raise ValueError(f"STT engine must be one of {allowed}, got '{v}'")
         return v
@@ -111,14 +104,14 @@ class VADConfig(BaseModel):
     silero: SileroVADConfig = Field(default_factory=SileroVADConfig)
 
 
-class PiperConfig(BaseModel):
+class SileroConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")  # опечатка в ключе = ошибка валидации
-    binary_path: Optional[str] = None
-    model_path: Optional[str] = None
-    config_path: Optional[str] = None
-    lib_path: Optional[str] = None
-    speaker_id: int = 0
-    length_scale: float = 1.0
+    # Silero TTS v5: модель грузится напрямую из .pt (torch.package),
+    # без torch.hub/torchaudio. Валидные голоса: aidar/baya/kseniya/xenia/eugene.
+    model: str = "v5_ru"
+    speaker: str = "baya"
+    sample_rate: int = 48000
+    device: str = "cpu"
     jarvis_fx: bool = False
 
 
@@ -138,15 +131,15 @@ class SpeechT5Config(BaseModel):
 
 class TTSConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")  # опечатка в ключе = ошибка валидации
-    engine: str = "piper"
-    piper: PiperConfig = Field(default_factory=PiperConfig)
+    engine: str = "silero"
+    silero: SileroConfig = Field(default_factory=SileroConfig)
     gtts: GTTSConfig = Field(default_factory=GTTSConfig)
     speecht5: SpeechT5Config = Field(default_factory=SpeechT5Config)
 
     @field_validator("engine")
     @classmethod
     def validate_engine(cls, v: str) -> str:
-        allowed = ("piper", "gtts", "speecht5")
+        allowed = ("silero", "gtts", "speecht5")
         if v not in allowed:
             raise ValueError(f"TTS engine must be one of {allowed}, got '{v}'")
         return v

@@ -10,10 +10,15 @@ audio:
     sample_rate: 48000
 
 stt:
-  engine: "vosk"
+  engine: "openai"
   sample_rate: 16000
-  vosk:
-    model_path: "auto"
+  openai:
+    base_url: "http://127.0.0.1:8081/v1"
+    api_key: null
+    model: "whisper-1"
+    language: "ru"
+    partial_interval_ms: 1000
+    timeout: 60
   wake_word: "джарвис"
   wake_word_alternatives:
     - "жарвис"
@@ -26,10 +31,6 @@ vad:
 
 tts:
   engine: "gtts"
-  piper:
-    binary_path: null
-    model_path: null
-    config_path: "auto"
   gtts:
     lang: "ru"
     slow: false

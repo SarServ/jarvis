@@ -95,9 +95,16 @@ def sample_config() -> dict[str, Any]:
     """Минимальная конфигурация для тестов (без реальных файлов/ключей)."""
     return {
         "stt": {
-            "engine": "vosk",
+            "engine": "openai",
             "sample_rate": 16000,
-            "vosk": {"model_path": "/tmp/test-vosk", "model_size": "small-ru"},
+            "openai": {
+                "base_url": "http://127.0.0.1:8081/v1",
+                "api_key": None,
+                "model": "whisper-1",
+                "language": "ru",
+                "partial_interval_ms": 1000,
+                "timeout": 60,
+            },
             "whisper": {
                 "model_size": "tiny",
                 "model_path": None,
@@ -112,12 +119,13 @@ def sample_config() -> dict[str, Any]:
         },
         "vad": {"enabled": False, "engine": "silero", "silero": {"threshold": 0.5}},
         "tts": {
-            "engine": "piper",
-            "piper": {
-                "binary_path": "/usr/bin/false",
-                "model_path": "/tmp/test-piper.onnx",
-                "speaker_id": 0,
-                "length_scale": 1.0,
+            "engine": "silero",
+            "silero": {
+                "model": "v5_ru",
+                "speaker": "baya",
+                "sample_rate": 48000,
+                "device": "cpu",
+                "jarvis_fx": False,
             },
         },
         "llm": {

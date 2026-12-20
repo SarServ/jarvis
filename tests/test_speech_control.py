@@ -495,7 +495,7 @@ class TestBeep:
 
 
 class TestTTSInvariantPreservation:
-    """Defense-in-depth invariant: Piper TTS and ResponsePipeline.speak
+    """Defense-in-depth invariant: TTS and ResponsePipeline.speak
     must NEVER voice <think>...</think> tokens under any circumstance."""
 
     def test_speak_never_voices_thinking_tokens_even_on_sanitize_exception(self):
@@ -554,28 +554,31 @@ class TestTTSInvariantPreservation:
         assert mgr.speak("<think>only thoughts</think>") is False
         mgr.primary.speak.assert_not_called()
 
-    def test_piper_tts_strips_thinking_tags_directly(self, tmp_path):
-        from jarvis.modules.tts import PiperTTS
+    def test_silero_tts_strips_thinking_tags_directly(self, tmp_path):
+        import numpy as np
 
-        piper = object.__new__(PiperTTS)
-        piper.use_coprocess = False
-        piper.model_path = MagicMock(exists=lambda: False)
-        piper._speak_oneshot = MagicMock(return_value=True)
+        from jarvis.modules.tts import SileroTTS
+
+        silero = object.__new__(SileroTTS)
+        silero.speaker = "baya"
+        silero.sample_rate = 48000
+        silero._synthesize = MagicMock(return_value=np.zeros(16, dtype=np.float32))
+        silero._play_audio = MagicMock()
 
         # 1. Pure thinking tokens -> immediately returns False, zero synthesis
-        assert piper.speak("<think>hidden reasoning</think>") is False
-        piper._speak_oneshot.assert_not_called()
+        assert silero.speak("<" + "think>hidden reasoning<" + "/think>") is False
+        silero._synthesize.assert_not_called()
 
         # 2. Mixed thinking tokens -> stripped before synthesis
         out_wav = tmp_path / "test.wav"
         assert (
-            piper.speak(
-                "<think>thoughts</think>Clean voice text",
+            silero.speak(
+                "<" + "think>thoughts<" + "/think>Clean voice text",
                 output_file=str(out_wav),
                 play=False,
             )
             is True
         )
-        piper._speak_oneshot.assert_called_once()
-        args, _ = piper._speak_oneshot.call_args
+        silero._synthesize.assert_called_once()
+        args, _ = silero._synthesize.call_args
         assert args[0] == "Clean voice text"

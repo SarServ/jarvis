@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """
-Text-to-Speech module using Piper TTS
-Синтез речи (офлайн, быстрый)
+Text-to-Speech module using Silero TTS v5
+Синтез речи (офлайн, выбор голоса)
 """
 
-import json
 import logging
 import os
 from pathlib import Path
@@ -256,295 +255,140 @@ def _play_audio_file(audio_file, timeout: float = 30.0) -> bool:
     return False
 
 
-def _auto_detect_piper_lib_path(
-    candidates: Optional[list] = None,
-) -> Optional[str]:
-    """Пробует найти libpiper.so / libonnxruntime.so без hardcoded Steam-пути.
+class SileroTTS:
+    """Silero TTS v5 — русский синтез речи с выбором голоса.
 
-    Порядок проверки:
-      1. ldconfig -p — каноничный источник на glibc/Linux
-      2. Стандартные системные пути
-      3. Директория, где лежит бинарь piper (часто там же лежат и .so)
-      4. Hardcoded Steam Proton path (старый fallback, исторически
-         использовался на Arch/CachyOS)
-
-    Возвращает путь к директории, содержащей libpiper.so / libonnxruntime.so,
-    или None если ничего не нашли.
+    Модель грузится напрямую из ``.pt`` через ``torch.package`` (без
+    ``torch.hub``, т.к. hub-путь требует torchaudio/omegaconf). Первое
+    обращение скачивает модель в локальный кэш. Синтез — офлайн.
     """
-    # 1. ldconfig
-    if shutil.which("ldconfig"):
-        try:
-            res = subprocess.run(
-                ["ldconfig", "-p"],
-                capture_output=True,
-                text=True,
-                timeout=3,
-                env=sanitized_env(),
-            )
-            for line in res.stdout.splitlines():
-                # Format: "libpiper.so (libc6,x86-64) => /usr/lib/libpiper.so"
-                if "libpiper_phonemize" in line or "libpiper" in line:
-                    if "=>" in line:
-                        so_path = line.split("=>", 1)[1].strip()
-                        parent = str(Path(so_path).parent)
-                        logger.info(f"🔍 piper lib found via ldconfig: {parent}")
-                        return parent
-        except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
-            pass
 
-    # 2. Стандартные пути (переопределяются параметром для тестов)
-    if candidates is None:
-        candidates = [
-            Path("/usr/lib"),
-            Path("/usr/local/lib"),
-            Path("/usr/lib/x86_64-linux-gnu"),
-            Path("/usr/local/lib/x86_64-linux-gnu"),
-            Path("/opt/piper/lib"),
-        ]
-    # 3. Папка piper-бинаря
-    piper_bin = shutil.which("piper")
-    if piper_bin:
-        candidates.insert(0, Path(piper_bin).parent)
-
-    for d in candidates:
-        if not d.is_dir():
-            continue
-        if any(
-            (d / name).exists() for name in ("libpiper_phonemize.so", "libpiper.so")
-        ):
-            logger.info(f"🔍 piper lib found in standard path: {d}")
-            return str(d)
-
-    # 4. Steam Proton — историческая совместимость
-    steam = _STEAM_PIPER_PATH
-    if steam.is_dir():
-        logger.info(f"🔍 piper lib falling back to Steam path: {steam}")
-        return str(steam)
-
-    # Сканируем альтернативные пути Proton только если _STEAM_PIPER_PATH не был переопределён тестом
-    if _STEAM_PIPER_PATH == _DEFAULT_STEAM_PIPER_PATH:
-        for sroot in (
-            Path.home() / ".local/share/Steam/compatibilitytools.d",
-            Path("/usr/share/steam/compatibilitytools.d"),
-        ):
-            if not sroot.is_dir():
-                continue
-            for sub in sorted(sroot.glob("*/files/lib/x86_64-linux-gnu"), reverse=True):
-                if any(
-                    (sub / name).exists()
-                    for name in (
-                        "libpiper.so",
-                        "libpiper_phonemize.so",
-                        "libonnxruntime.so",
-                    )
-                ):
-                    logger.info(
-                        f"🔍 piper lib falling back to Steam Proton path: {sub}"
-                    )
-                    return str(sub)
-
-    return None
-
-
-# Hardcoded Steam Proton fallback — историческая совместимость (Arch/CachyOS)
-_DEFAULT_STEAM_PIPER_PATH = Path(
-    "/usr/share/steam/compatibilitytools.d/proton-ge-custom/files/lib/x86_64-linux-gnu"
-)
-_STEAM_PIPER_PATH = _DEFAULT_STEAM_PIPER_PATH
-
-
-class PiperTTS:
-    """Piper TTS для синтеза речи"""
+    # Голоса моделей v5 (v5_ru, v5_2_ru … v5_6_ru)
+    VOICES = ("aidar", "baya", "kseniya", "xenia", "eugene")
+    MODEL_BASE_URL = "https://models.silero.ai/models/tts/ru"
 
     def __init__(
         self,
-        model_path: str,
-        config_path: Optional[str] = None,
-        binary_path: str = "piper",
-        lib_path: Optional[str] = None,
-        speaker_id: int = 0,
-        length_scale: float = 1.0,
-        use_coprocess: bool = True,
+        model: str = "v5_ru",
+        speaker: str = "baya",
+        sample_rate: int = 48000,
+        device: str = "cpu",
         jarvis_fx: bool = False,
+        cache_dir: Optional[str] = None,
     ):
         """
         Args:
-            model_path: Путь к .onnx модели Piper
-            config_path: Путь к .json конфигу (если None, ищет рядом с моделью)
-            binary_path: Путь к бинарнику piper (по умолчанию ищет в PATH)
-            lib_path: Путь к библиотекам для LD_LIBRARY_PATH
-            speaker_id: ID голоса (для мультиголосовых моделей)
-            length_scale: Скорость речи (1.0 = норма, <1 = быстрее, >1 = медленнее)
-            use_coprocess: Использовать долгоживущий процесс piper с --json-input
-            jarvis_fx: Применять акустический фильтр интеркома Джарвиса (Marvel FX)
+            model: Идентификатор модели Silero (v5_ru, v5_2_ru … v5_6_ru)
+            speaker: Голос (aidar/baya/kseniya/xenia/eugene)
+            sample_rate: Частота дискретизации (8000/24000/48000)
+            device: cpu/cuda
+            jarvis_fx: Акустический фильтр-интерком (Marvel FX)
+            cache_dir: Каталог кэша моделей (по умолчанию
+                ~/.local/share/jarvis/silero или $JARVIS_SILERO_DIR)
         """
-        import os
-
-        self.model_path = Path(os.path.expandvars(os.path.expanduser(model_path)))
-        self.binary_path = os.path.expandvars(os.path.expanduser(binary_path))
-        self.speaker_id = speaker_id
-        self.length_scale = length_scale
-        self.use_coprocess = use_coprocess
+        self.model_name = model
+        self.speaker = speaker
+        self.sample_rate = sample_rate
+        self.device = device
         self.jarvis_fx = jarvis_fx
-        self._proc: Optional[subprocess.Popen] = None
-        self._proc_lock = threading.Lock()
-
-        # P13: lib_path может быть не задан или указывать на несуществующий
-        # путь (как старый Steam Proton в дефолтном config.yaml). Пробуем
-        # авто-детект перед тем как сдаваться.
-        self.lib_path: Optional[str]
-        if lib_path and Path(lib_path).is_dir():
-            self.lib_path = lib_path
-        else:
-            detected = _auto_detect_piper_lib_path()
-            if detected:
-                self.lib_path = detected
-            else:
-                if lib_path:
-                    logger.warning(
-                        "lib_path %s не существует и авто-детект ничего не нашёл; "
-                        "piper попробует системный loader",
-                        lib_path,
-                    )
-                self.lib_path = None
-
-        # Проверяем модель с авто-поиском по известным каталогам
-        if not self.model_path.exists():
-            name = self.model_path.name
-            fallbacks = [
-                Path.home() / ".local/share/piper/voices" / name,
-                Path.home() / "models/piper" / name,
-                Path.home() / "models" / name,
-                Path.cwd() / "models/piper" / name,
-                Path.cwd() / "models" / name,
-            ]
-            for fb in fallbacks:
-                if fb.exists():
-                    logger.info(
-                        "🔍 Piper модель найдена по альтернативному пути: %s", fb
-                    )
-                    self.model_path = fb
-                    break
-
-        if not self.model_path.exists():
-            raise FileNotFoundError(f"Модель Piper не найдена: {model_path}")
-
-        # Ищем конфиг: null/"auto" -> .onnx.json рядом с моделью
-        # (раньше строка "auto" из config.example.yaml трактовалась как
-        # буквальный путь и молча отключала автопоиск с ложным warning'ом).
-        self.config_path: Optional[Path] = (
-            Path(config_path) if config_path and config_path != "auto" else None
+        default_cache = Path(
+            os.environ.get("JARVIS_SILERO_DIR")
+            or (Path.home() / ".local/share/jarvis/silero")
         )
-        if self.config_path is None:
-            self.config_path = self.model_path.with_suffix(".onnx.json")
+        self.cache_dir = Path(cache_dir) if cache_dir else default_cache
+        self._model = None
+        logger.info(
+            f"🎙️ Silero TTS v5 зарегистрирован (lazy load): "
+            f"model={model} speaker={speaker}"
+        )
 
-        if not self.config_path.exists():
-            logger.warning(f"⚠️ Конфиг не найден: {self.config_path}")
-            self.config_path = None
+    def _model_path(self) -> Path:
+        return self.cache_dir / f"{self.model_name}.pt"
 
-        # Проверяем наличие piper
+    def _ensure_model(self) -> Path:
+        """Возвращает путь к .pt, скачивая его при отсутствии."""
+        path = self._model_path()
+        if path.exists():
+            return path
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
+        url = f"{self.MODEL_BASE_URL}/{self.model_name}.pt"
+        logger.info(f"⏳ Скачивание модели Silero {self.model_name}…")
+        print(
+            f"🎙️ Скачиваю модель Silero {self.model_name}… подождите, сэр.",
+            flush=True,
+        )
+        import requests
+
+        tmp = path.with_suffix(".pt.part")
         try:
-            env = self._get_env()
-            result = subprocess.run(
-                [self.binary_path, "--version"],
-                capture_output=True,
-                text=True,
-                timeout=5,
-                env=env,
-            )
-            logger.info(f"✅ Piper TTS: {result.stdout.strip()}")
-        except FileNotFoundError:
-            logger.error(f"❌ piper не найден: {self.binary_path}")
-            raise
-        except Exception as e:
-            logger.warning(f"⚠️ Ошибка проверки Piper: {e}")
-
-    def _get_env(self):
-        """Возвращает sanitized env + LD_LIBRARY_PATH для piper.
-
-        ``sanitized_env`` гарантирует, что API ключи (ANTHROPIC_API_KEY,
-        OPENROUTER_API_KEY, ...) НЕ попадают в окружение piper-процесса.
-        """
-        import os
-
-        extra = {}
-        if self.lib_path:
-            current_ld = os.environ.get("LD_LIBRARY_PATH", "")
-            extra["LD_LIBRARY_PATH"] = (
-                f"{self.lib_path}:{current_ld}" if current_ld else self.lib_path
-            )
-        return sanitized_env(extra=extra)
-
-    def _get_proc(self) -> Optional[subprocess.Popen]:
-        if not getattr(self, "use_coprocess", True):
-            return None
-        with self._proc_lock:
-            if self._proc is not None:
-                if self._proc.poll() is None and self._proc.stdin and self._proc.stdout:
-                    return self._proc
+            with requests.get(url, stream=True, timeout=120) as resp:
+                resp.raise_for_status()
+                with open(tmp, "wb") as fh:
+                    for chunk in resp.iter_content(chunk_size=1 << 20):
+                        if chunk:
+                            fh.write(chunk)
+            tmp.replace(path)
+        finally:
+            if tmp.exists() and not path.exists():
                 try:
-                    self._proc.kill()
-                except Exception:
+                    tmp.unlink()
+                except OSError:
                     pass
-                self._proc = None
+        logger.info(f"✅ Модель Silero сохранена: {path}")
+        return path
 
-            try:
-                cmd = [
-                    self.binary_path,
-                    "--model",
-                    str(self.model_path),
-                    "--json-input",
-                    "--length_scale",
-                    str(self.length_scale),
-                ]
-                if self.config_path:
-                    cmd.extend(["--config", str(self.config_path)])
-                if self.speaker_id >= 0:
-                    cmd.extend(["--speaker", str(self.speaker_id)])
+    def _load_model(self):
+        """Lazy-загрузка .pt через torch.package."""
+        if self._model is not None:
+            return
+        import torch
 
-                env = self._get_env()
-                self._proc = subprocess.Popen(
-                    cmd,
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.DEVNULL,
-                    text=True,
-                    bufsize=1,
-                    env=env,
-                )
-                return self._proc
-            except Exception as e:
-                logger.warning("Не удалось запустить persistent piper: %s", e)
-                return None
+        model_path = self._ensure_model()
+        logger.info(f"⏳ Загрузка Silero TTS ({self.model_name})…")
+        importer = torch.package.PackageImporter(str(model_path))
+        model = importer.load_pickle("tts_models", "model")
+        model.to(torch.device(self.device))
+        self._model = model
+        logger.info("✅ Silero TTS готов")
 
-    def close(self) -> None:
-        """Останавливает persistent piper процесс."""
-        lock = getattr(self, "_proc_lock", None)
-        if lock is not None:
-            with lock:
-                proc = getattr(self, "_proc", None)
-                if proc is not None:
-                    try:
-                        if proc.stdin:
-                            proc.stdin.close()
-                        proc.terminate()
-                        proc.wait(timeout=2.0)
-                    except Exception:
-                        try:
-                            proc.kill()
-                        except Exception:
-                            pass
-                    self._proc = None
+    def _synthesize(self, text: str):
+        """Синтез текста в numpy float32 массив."""
+        import torch
+
+        self._load_model()
+        assert self._model is not None
+        audio = self._model.apply_tts(
+            text=text, speaker=self.speaker, sample_rate=self.sample_rate
+        )
+        if isinstance(audio, torch.Tensor):
+            audio = audio.cpu().numpy()
+        return audio
+
+    def _write_wav(self, wav_file: Path, audio) -> None:
+        """Запись numpy float32 [-1,1] в 16-битный mono WAV."""
+        import wave
+
+        import numpy as np
+
+        samples = np.clip(np.asarray(audio, dtype=np.float32), -1.0, 1.0)
+        pcm = (samples * 32767.0).astype("<i2")
+        with wave.open(str(wav_file), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(self.sample_rate)
+            wf.writeframes(pcm.tobytes())
 
     def speak(
-        self, text: str, output_file: Optional[str] = None, play: bool = True
+        self,
+        text: str,
+        output_file: Optional[str] = None,
+        play: bool = True,
     ) -> bool:
-        """
-        Синтезирует и воспроизводит речь
+        """Синтезирует (и по умолчанию воспроизводит) речь.
 
         Args:
             text: Текст для озвучки
-            output_file: Путь для сохранения WAV (если None, используется temp)
+            output_file: Путь для сохранения WAV (None → временный файл)
             play: Воспроизвести сразу
 
         Returns:
@@ -554,137 +398,42 @@ class PiperTTS:
         if not text:
             return False
 
-        if output_file:
-            wav_file = Path(output_file)
-        else:
-            temp_dir = Path("/tmp/jarvis")
-            temp_dir.mkdir(parents=True, exist_ok=True)
-
-            temp_file = tempfile.NamedTemporaryFile(
-                suffix=".wav", delete=False, dir=temp_dir
-            )
-            wav_file = Path(temp_file.name)
-            temp_file.close()
-
-        # 1. Попытка через persistent coprocess
-        if (
-            getattr(self, "use_coprocess", True)
-            and hasattr(self, "_proc_lock")
-            and self.model_path.exists()
-        ):
-            proc = self._get_proc()
-            if proc is not None and proc.stdin is not None and proc.stdout is not None:
-                try:
-                    payload = (
-                        json.dumps(
-                            {"text": text, "output_file": str(wav_file)},
-                            ensure_ascii=False,
-                        )
-                        + "\n"
-                    )
-                    proc.stdin.write(payload)
-                    proc.stdin.flush()
-                    out_line = proc.stdout.readline().strip()
-                    if out_line and Path(out_line).exists():
-                        if play:
-                            self._play_audio(wav_file)
-                        if not output_file:
-                            try:
-                                wav_file.unlink()
-                            except OSError:
-                                pass
-                        return True
-                except Exception as e:
-                    logger.warning("Ошибка persistent piper, откат к oneshot: %s", e)
-                    with self._proc_lock:
-                        if self._proc:
-                            try:
-                                self._proc.kill()
-                            except Exception:
-                                pass
-                            self._proc = None
-
-        # 2. Fallback: classic oneshot via subprocess.Popen (нужен также для тестов с моками)
-        return self._speak_oneshot(text, wav_file, output_file=output_file, play=play)
-
-    def _speak_oneshot(
-        self,
-        text: str,
-        wav_file: Path,
-        output_file: Optional[str] = None,
-        play: bool = True,
-    ) -> bool:
         try:
-            # Команда piper
-            cmd = [
-                self.binary_path,
-                "--model",
-                str(self.model_path),
-                "--output_file",
-                str(wav_file),
-                "--length_scale",
-                str(self.length_scale),
-            ]
-
-            if self.config_path:
-                cmd.extend(["--config", str(self.config_path)])
-
-            if self.speaker_id >= 0:
-                # 0 is a legitimate voice in multi-speaker models.
-                cmd.extend(["--speaker", str(self.speaker_id)])
-
-            # Запускаем piper с правильным окружением
-            env = self._get_env()
-            process = subprocess.Popen(
-                cmd,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                text=True,
-                env=env,
-            )
-
-            try:
-                process.communicate(input=text, timeout=30)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.communicate()
-                logger.error("❌ Piper процесс превысил таймаут 30s")
-                if not output_file:
-                    try:
-                        wav_file.unlink()
-                    except OSError:
-                        pass
-                return False
-
-            if process.returncode != 0:
-                logger.error(f"❌ Piper вернул код {process.returncode}")
-                return False
-
-            # Воспроизводим
-            if play:
-                self._play_audio(wav_file)
-
-            # Удаляем временный файл
-            if not output_file:
-                try:
-                    wav_file.unlink()
-                except OSError:
-                    pass
-
-            return True
-
+            audio = self._synthesize(text)
         except Exception as e:
-            logger.error(f"❌ Ошибка Piper TTS: {e}")
-            if not output_file:
-                try:
-                    wav_file.unlink()
-                except OSError:
-                    pass
+            logger.error(f"❌ Ошибка Silero TTS: {e}")
             return False
 
-    def _play_audio(self, audio_file: Path):
-        """Воспроизводит аудио файл (с поддержкой отмены через cancel_playback)"""
+        wav_file: Optional[Path] = None
+        try:
+            if output_file:
+                wav_file = Path(output_file)
+            else:
+                temp_dir = Path("/tmp/jarvis")
+                temp_dir.mkdir(parents=True, exist_ok=True)
+                tmp = tempfile.NamedTemporaryFile(
+                    suffix=".wav", delete=False, dir=temp_dir
+                )
+                wav_file = Path(tmp.name)
+                tmp.close()
+
+            self._write_wav(wav_file, audio)
+
+            if play:
+                self._play_audio(wav_file)
+            return True
+        except Exception as e:
+            logger.error(f"❌ Ошибка Silero TTS: {e}")
+            return False
+        finally:
+            if not output_file and wav_file is not None:
+                try:
+                    wav_file.unlink()
+                except OSError:
+                    pass
+
+    def _play_audio(self, audio_file: Path) -> None:
+        """Воспроизводит WAV (опционально с JARVIS FX), с поддержкой отмены."""
         if getattr(self, "jarvis_fx", False):
             fx_file = apply_jarvis_audio_fx(audio_file)
             _play_audio_file(fx_file)
@@ -698,7 +447,7 @@ class PiperTTS:
 
 
 class GTTSFallback:
-    """Fallback на Google TTS если Piper не работает"""
+    """Fallback на Google TTS если основной движок не работает"""
 
     def __init__(self, lang: str = "ru", slow: bool = False):
         self.lang = lang
@@ -876,26 +625,24 @@ class TTSManager:
         Args:
             config: Словарь с настройками из config.yaml['tts']
         """
-        self.engine = config.get("engine", "piper")
-        self.primary: PiperTTS | SpeechT5TTS | None = None
+        self.engine = config.get("engine", "silero")
+        self.primary: SileroTTS | SpeechT5TTS | None = None
         self.fallback: GTTSFallback | None = None
 
         # Инициализируем основной движок
-        if self.engine == "piper":
+        if self.engine == "silero":
             try:
-                piper_config = config.get("piper", {})
-                self.primary = PiperTTS(
-                    model_path=piper_config.get("model_path"),
-                    config_path=piper_config.get("config_path"),
-                    binary_path=piper_config.get("binary_path", "piper"),
-                    lib_path=piper_config.get("lib_path"),
-                    speaker_id=piper_config.get("speaker_id", 0),
-                    length_scale=piper_config.get("length_scale", 1.0),
-                    jarvis_fx=piper_config.get("jarvis_fx", False),
+                silero_config = config.get("silero", {})
+                self.primary = SileroTTS(
+                    model=silero_config.get("model", "v5_ru"),
+                    speaker=silero_config.get("speaker", "baya"),
+                    sample_rate=silero_config.get("sample_rate", 48000),
+                    device=silero_config.get("device", "cpu"),
+                    jarvis_fx=silero_config.get("jarvis_fx", False),
                 )
-                logger.info("✅ Основной TTS: Piper")
+                logger.info("✅ Основной TTS: Silero v5")
             except Exception as e:
-                logger.error(f"❌ Ошибка инициализации Piper: {e}")
+                logger.error(f"❌ Ошибка инициализации Silero: {e}")
 
         elif self.engine == "speecht5":
             try:

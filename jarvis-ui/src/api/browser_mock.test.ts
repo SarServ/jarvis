@@ -109,14 +109,14 @@ describe("Browser Mock Implementation (when not running in Tauri)", () => {
 
   it("getBackendConfig returns full mock config tree and saves nested updates", async () => {
     const initial = await getBackendConfig();
-    expect(initial.stt?.engine).toBe("whisper");
+    expect(initial.stt?.engine).toBe("openai");
     expect(initial.vad?.enabled).toBe(true);
 
-    const note = await setBackendConfigValue("stt", "engine", "vosk");
+    const note = await setBackendConfigValue("stt", "engine", "whisper");
     expect(note).toContain("stt.engine");
 
     const updated = await getBackendConfig();
-    expect(updated.stt?.engine).toBe("vosk");
+    expect(updated.stt?.engine).toBe("whisper");
   });
 
   it("browser mock supports dot-notation in setBackendConfigValue", async () => {

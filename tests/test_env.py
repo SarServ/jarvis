@@ -47,13 +47,13 @@ def test_keeps_essential_vars(monkeypatch):
 
 def test_extra_can_add_keys(monkeypatch):
     """Вызывающий код может явно добавить переменную (например LD_LIBRARY_PATH
-    для piper) через extra=."""
+    для внешней библиотеки) через extra=."""
     monkeypatch.setenv("ANTHROPIC_API_KEY", "leak-me")  # должен быть выкинут
     monkeypatch.setenv("PATH", "/usr/bin")
 
-    env = sanitized_env(extra={"LD_LIBRARY_PATH": "/opt/piper/lib"})
+    env = sanitized_env(extra={"LD_LIBRARY_PATH": "/opt/vendor/lib"})
 
-    assert env["LD_LIBRARY_PATH"] == "/opt/piper/lib"
+    assert env["LD_LIBRARY_PATH"] == "/opt/vendor/lib"
     assert "ANTHROPIC_API_KEY" not in env
 
 

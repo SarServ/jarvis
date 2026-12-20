@@ -14,14 +14,15 @@ CLI для JARVIS — голосового ассистента
   jarvis test                         # тест модулей
   jarvis doctor                       # диагностика окружения
   jarvis presets                      # управление пресетами
-  jarvis voice list                   # список TTS голосов
-  jarvis voice download ru_RU-irina   # скачать голос
+  jarvis voice list                   # список голосов Silero
+  jarvis voice download v5_ru         # скачать модель Silero
   jarvis dictation                    # режим диктовки
   jarvis service install              # systemd --user unit
   jarvis service remove               # удалить systemd unit
   jarvis -v                           # verbose режим
 """
 
+import os
 import re
 import sys
 import argparse
@@ -220,66 +221,43 @@ def cmd_presets(args):
 
 
 def cmd_voice(args):
-    """Управление TTS голосами"""
+    """Управление TTS голосами (Silero v5)"""
 
     if args.action == "list":
-        print("📋 TTS голоса Piper (русские):")
-        print("   • ru_RU-dmitri-medium  — Dmitri (50 MB, по умолчанию)")
-        print("   • ru_RU-irina-medium   — Irina (50 MB)")
-        print("   • ru_RU-ruslan-medium  — Ruslan (50 MB)")
-        print("   • ru_RU-denis-medium   — Denis (50 MB)")
-        print("\nУстановка: jarvis voice download <имя>")
+        from jarvis.modules.tts import SileroTTS
+
+        print("📋 Голоса Silero TTS v5 (модель v5_ru):")
+        for voice in SileroTTS.VOICES:
+            print(f"   • {voice}")
+        print("\nГолос задаётся в config.yaml: tts.silero.speaker")
         return
 
     if args.action == "download":
-        import re
-
         import requests
 
-        name = args.model
-        # HF layout: ru/ru_RU/<голос>/<качество>/ru_RU-<голос>-<качество>.onnx
-        m = re.fullmatch(r"ru_RU-([a-z]+)-(medium|low|high)", name)
-        if not m:
-            print(f"❌ Неверное имя голоса: {name}")
-            print("   Формат: ru_RU-<голос>-<качество>, напр. ru_RU-dmitri-medium")
-            print("   Список: jarvis voice list")
-            sys.exit(1)
-        speaker, quality = m.groups()
-        voices_dir = Path.home() / ".local" / "share" / "piper" / "voices"
-        voices_dir.mkdir(parents=True, exist_ok=True)
-
-        base = (
-            "https://huggingface.co/rhasspy/piper-voices/resolve/main"
-            f"/ru/ru_RU/{speaker}/{quality}/{name}"
+        model = args.model or "v5_ru"
+        cache_dir = Path(
+            os.environ.get("JARVIS_SILERO_DIR")
+            or (Path.home() / ".local" / "share" / "jarvis" / "silero")
         )
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        dest = cache_dir / f"{model}.pt"
+        if dest.exists():
+            print(f"✅ Модель {model} уже установлена: {dest}")
+            return
 
-        print(f"⏬ Скачиваю {name}...")
-        failed = []
-        for ext in (".onnx", ".onnx.json"):
-            dest = voices_dir / f"{name}{ext}"
-            if dest.exists():
-                print(f"   ✅ {name}{ext} уже есть")
-                continue
-            print(f"   📥 {dest.name}...")
-            r = requests.get(base + ext, stream=True, timeout=60)
-            if r.status_code != 200:
-                print(f"   ⚠️  Не удалось скачать {name}{ext} (HTTP {r.status_code})")
-                failed.append(ext)
-                continue
-            tmp = Path(str(dest) + ".part")
-            with open(tmp, "wb") as f:
-                for chunk in r.iter_content(chunk_size=1 << 16):
-                    f.write(chunk)
-            tmp.replace(dest)
-            print(f"   ✅ {name}{ext} скачан")
-
-        if failed:
-            print(f"\n❌ Не скачались: {', '.join(failed)} — голос не установлен")
+        url = f"https://models.silero.ai/models/tts/ru/{model}.pt"
+        print(f"⏬ Скачиваю модель Silero {model}...")
+        r = requests.get(url, stream=True, timeout=120)
+        if r.status_code != 200:
+            print(f"❌ Не удалось скачать (HTTP {r.status_code}): {url}")
             sys.exit(1)
-
-        print(f"\n✅ Голос {name} установлен!")
-        print(f"   Путь: {voices_dir}")
-        print(f'   В config.yaml укажите: piper.model_path: "{voices_dir / name}.onnx"')
+        tmp = Path(str(dest) + ".part")
+        with open(tmp, "wb") as f:
+            for chunk in r.iter_content(chunk_size=1 << 20):
+                f.write(chunk)
+        tmp.replace(dest)
+        print(f"✅ Модель {model} установлена: {dest}")
 
 
 def cmd_dictation(args):
@@ -405,7 +383,7 @@ def main():
   jarvis run --mode continuous       # без wake word
   jarvis run --dry-run               # проверка конфига
   jarvis setup                       # мастер настройки
-  jarvis voice download ru_RU-irina  # скачать голос TTS
+  jarvis voice download v5_ru        # скачать модель Silero TTS
   jarvis service install             # автозапуск при старте
         """,
     )

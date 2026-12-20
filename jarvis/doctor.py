@@ -63,13 +63,6 @@ def _check_python() -> dict[str, Any]:
             "status": FAIL,
             "detail": f"{v.major}.{v.minor} — нужен >=3.10",
         }
-    if v >= (3, 13):
-        return {
-            "name": "Python",
-            "status": WARN,
-            "detail": f"{v.major}.{v.minor} — у vosk нет wheels для 3.13+ "
-            "(STT-движок whisper работает; vosk — только из не-PyPI источников)",
-        }
     return {"name": "Python", "status": OK, "detail": f"{v.major}.{v.minor}.{v.micro}"}
 
 
@@ -146,7 +139,7 @@ def _check_platform() -> dict[str, Any]:
 
 def _check_stt(config: dict) -> dict[str, Any]:
     stt_cfg = config.get("stt", {})
-    engine = stt_cfg.get("engine", "vosk")
+    engine = stt_cfg.get("engine", "openai")
     if engine == "whisper":
         wcfg = stt_cfg.get("whisper", {})
         model_path = wcfg.get("model_path")
@@ -177,24 +170,10 @@ def _check_stt(config: dict) -> dict[str, Any]:
             "detail": f"{model} @ {base_url}",
         }
 
-    try:
-        from jarvis.modules.stt import VoskSTT  # noqa: PLC0415
-    except ImportError:
-        return {
-            "name": "STT (vosk)",
-            "status": WARN,
-            "detail": "vosk не установлен — наличие модели не проверить",
-        }
-
-    resolved = VoskSTT._resolve_model_path(
-        stt_cfg.get("vosk", {}).get("model_path", "auto")
-    )
-    if Path(resolved).exists():
-        return {"name": "STT (vosk)", "status": OK, "detail": f"модель: {resolved}"}
     return {
-        "name": "STT (vosk)",
+        "name": f"STT ({engine})",
         "status": WARN,
-        "detail": "модель не найдена (ищется в models/, ~/.local/share/vosk, ~/models/vosk) — запусти jarvis setup",
+        "detail": "неизвестный движок — доступно: whisper, openai",
     }
 
 
@@ -258,29 +237,32 @@ def _check_whisper_antihallucination(config: dict[str, Any]) -> dict[str, Any]:
 
 def _check_tts(config: dict) -> dict[str, Any]:
     tts_cfg = config.get("tts", {})
-    engine = tts_cfg.get("engine", "piper")
-    if engine != "piper":
-        return {
-            "name": f"TTS ({engine})",
-            "status": OK,
-            "detail": "проверка не требуется",
-        }
-    piper_cfg = tts_cfg.get("piper", {})
-    binary = piper_cfg.get("binary_path", "piper")
-    model = piper_cfg.get("model_path")
-    problems = []
-    if not shutil.which(str(binary)):
-        problems.append(
-            f"бинарь {binary} не найден (pacman -S piper-tts / yay -S piper-tts)"
+    engine = tts_cfg.get("engine", "silero")
+    if engine == "silero":
+        sconf = tts_cfg.get("silero", {})
+        model = sconf.get("model", "v5_ru")
+        speaker = sconf.get("speaker", "baya")
+        cache_dir = Path(
+            os.environ.get("JARVIS_SILERO_DIR")
+            or (Path.home() / ".local" / "share" / "jarvis" / "silero")
         )
-    if model and not Path(model).exists():
-        problems.append(f"модель {model} не найдена (jarvis voice download)")
-    if problems:
-        return {"name": "TTS (piper)", "status": WARN, "detail": "; ".join(problems)}
+        model_path = cache_dir / f"{model}.pt"
+        if model_path.exists():
+            return {
+                "name": "TTS (silero)",
+                "status": OK,
+                "detail": f"{model}/{speaker} — модель закэширована",
+            }
+        return {
+            "name": "TTS (silero)",
+            "status": WARN,
+            "detail": f"{model}/{speaker} — модель скачается при первой озвучке "
+            "(или запусти jarvis setup)",
+        }
     return {
-        "name": "TTS (piper)",
+        "name": f"TTS ({engine})",
         "status": OK,
-        "detail": f"{binary} + модель на месте",
+        "detail": "проверка не требуется",
     }
 
 

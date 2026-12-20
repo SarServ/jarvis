@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Модуль диктовки — голосовой ввод текста в активное окно.
-VAD → запись → Whisper → wtype/xdotool
+VAD → запись → STT → ydotool/xdotool
 """
 
 import os
@@ -19,25 +19,24 @@ logger = logging.getLogger(__name__)
 def _type_text(text: str) -> bool:
     """
     Печатает текст в активное окно.
-    Wayland: wtype
+    Wayland (KDE Plasma): ydotool
     X11: xdotool
     """
     if not text.strip():
         return True
 
-    # wtype reads stdin as RAW text (no shell involved) — pass as-is.
     if os.environ.get("WAYLAND_DISPLAY"):
-        # Wayland
+        # Wayland: ydotool (wtype ненадёжен на KWin-Wayland)
         try:
             res = subprocess.run(
-                ["wtype", "-"], input=text.encode(), timeout=5, env=sanitized_env()
+                ["ydotool", "type", text], timeout=30, env=sanitized_env()
             )
             return res.returncode == 0
         except FileNotFoundError:
-            logger.warning("⚠️ wtype не найден. Установи: pacman -S wtype")
+            logger.warning("⚠️ ydotool не найден. Установи: pacman -S ydotool")
             return False
         except Exception as e:
-            logger.error(f"❌ wtype: {e}")
+            logger.error(f"❌ ydotool: {e}")
             return False
     else:
         # X11
@@ -71,7 +70,7 @@ def dictation_loop(
       5. Возвращает полный текст по окончании
 
     Args:
-        stt: Экземпляр STT (VoskSTT или WhisperSTT)
+        stt: Экземпляр STT (WhisperSTT или OpenAISTT)
         on_text: Callback при получении текста (для вывода)
         silence_timeout: Пауза для разбивки на предложения (сек)
         max_duration: Макс. длительность диктовки (сек)
@@ -162,14 +161,8 @@ def dictation_loop(
                             silence_timer = 0
                             speech_detected = False
 
-                            # Транскрибация через Vosk или Whisper
-                            if (
-                                hasattr(stt, "model")
-                                and "whisper" in type(stt).__name__.lower()
-                            ):
-                                text = _transcribe_whisper(stt, segment)
-                            else:
-                                text = _transcribe_vosk(stt, segment)
+                            # Транскрибация через STT-движок
+                            text = _transcribe(stt, segment)
 
                             if text:
                                 # Голосовая команда остановки — выходим,
@@ -213,10 +206,7 @@ def dictation_loop(
     # Финальный сегмент (например, по max_duration)
     if current_segment:
         segment = np.concatenate(current_segment)
-        if hasattr(stt, "model") and "whisper" in type(stt).__name__.lower():
-            text = _transcribe_whisper(stt, segment)
-        else:
-            text = _transcribe_vosk(stt, segment)
+        text = _transcribe(stt, segment)
         if text and (stop_phrase_check is None or not stop_phrase_check(text)):
             full_text.append(text)
             _type_text(text + " ")
@@ -226,26 +216,20 @@ def dictation_loop(
     return result
 
 
-def _transcribe_whisper(stt, audio: np.ndarray) -> str:
-    """Транскрибация через Whisper"""
+def _transcribe(stt, audio: np.ndarray) -> str:
+    """Транскрибация сегмента через метод самого STT-движка.
+
+    WhisperSTT и OpenAISTT реализуют ``_transcribe_array``; любой другой
+    движок для диктовки не поддерживается.
+    """
     try:
-        segments, _ = stt.model.transcribe(audio, language="ru", beam_size=3)
-        return " ".join(seg.text.strip() for seg in segments).strip()
+        transcribe = getattr(stt, "_transcribe_array", None)
+        if transcribe is None:
+            logger.error(
+                "❌ STT-движок не поддерживает пофрагментную транскрибацию (диктовку)"
+            )
+            return ""
+        return (transcribe(audio) or "").strip()
     except Exception as e:
-        logger.error(f"❌ Whisper: {e}")
-        return ""
-
-
-def _transcribe_vosk(stt, audio: np.ndarray) -> str:
-    """Транскрибация через Vosk"""
-    try:
-        data = (audio * 32768.0).astype(np.int16).tobytes()
-        if stt.recognizer.AcceptWaveform(data):
-            import json
-
-            res = json.loads(stt.recognizer.Result())
-            return res.get("text", "").strip()
-        return ""
-    except Exception as e:
-        logger.error(f"❌ Vosk: {e}")
+        logger.error(f"❌ Ошибка транскрибации: {e}")
         return ""

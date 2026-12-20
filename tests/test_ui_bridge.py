@@ -667,7 +667,7 @@ def test_set_config_value_roundtrip_preserves_comments(tmp_path, monkeypatch):
 
     cfg = tmp_path / "config.yaml"
     cfg.write_text(
-        '# мой комментарий\nstt:\n  engine: "vosk"  # быстрый\n',
+        '# мой комментарий\nstt:\n  engine: "openai"  # быстрый\n',
         encoding="utf-8",
     )
     monkeypatch.setenv("JARVIS_CONFIG_PATH", str(cfg))
@@ -705,7 +705,7 @@ def test_set_config_value_whitelist():
 def test_set_config_value_rejects_schema_break(tmp_path, monkeypatch):
     """Значение, ломающее forbid-схему, не пишется в файл."""
     cfg = tmp_path / "config.yaml"
-    cfg.write_text("stt:\n  engine: vosk\n", encoding="utf-8")
+    cfg.write_text("stt:\n  engine: openai\n", encoding="utf-8")
     monkeypatch.setenv("JARVIS_CONFIG_PATH", str(cfg))
     bridge = Bridge()
     result = bridge.handle(
@@ -717,7 +717,7 @@ def test_set_config_value_rejects_schema_break(tmp_path, monkeypatch):
         }
     )
     assert result["ok"] is False
-    assert cfg.read_text(encoding="utf-8") == "stt:\n  engine: vosk\n"
+    assert cfg.read_text(encoding="utf-8") == "stt:\n  engine: openai\n"
 
 
 def test_set_config_value_dot_notation(tmp_path, monkeypatch):

@@ -9,7 +9,7 @@ description = "JARVIS — голосовой ассистент для Linux и 
 readme = "README.md"
 license = {text = "MIT"}
 requires-python = ">=3.10"
-keywords = ["voice-assistant", "speech-recognition", "jarvis", "linux", "hyprland"]
+keywords = ["voice-assistant", "speech-recognition", "jarvis", "linux", "kde-plasma"]
 classifiers = [
     "Programming Language :: Python :: 3",
     "License :: OSI Approved :: MIT License",
@@ -55,10 +55,6 @@ jarvis = "jarvis.cli:main"
 include = ["jarvis*"]
 
 [project.optional-dependencies]
-# vosk опционален: wheels есть только для Python 3.10-3.12, на 3.13+
-# установка провалится. Движок STT переключается на whisper (stt.engine).
-# Ставится так: pip install -e ".[vosk]"
-vosk = ["vosk==0.3.45"]
 telegram = ["aiogram==3.31.0"]
 dev = ["pytest==9.0.3", "pytest-cov==7.1.0", "pytest-mock==3.15.1", "pytest-timeout>=2.1", "pre-commit>=3"]
 
@@ -77,7 +73,7 @@ markers = [
 
 [tool.mypy]
 # Соответствует pre-commit (mirrors-mypy с --ignore-missing-imports).
-# Сторонние библиотеки без py.typed (vosk, sklearn, joblib, gtts,
+# Сторонние библиотеки без py.typed (sklearn, joblib, gtts,
 # faster-whisper, silero-vad, pyaudio, soundfile) не анализируются.
 ignore_missing_imports = true
 # Бинарники-бинари проверяем с дефолтной строгостью; исключения —

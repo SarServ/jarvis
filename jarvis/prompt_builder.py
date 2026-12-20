@@ -239,7 +239,7 @@ def sanitize_for_tts(
     Operations:
       0. Strip reasoning / thinking blocks (<think>...</think>).
       1. Strip code fences, markdown headers, leading bullets.
-      2. Strip emoji (Piper doesn't pronounce them, either silence
+      2. Strip emoji (TTS doesn't pronounce them, either silence
          or garbage).
       3. Strip stray tool-call JSON fragments.
       4. Collapse double whitespace.
@@ -269,7 +269,7 @@ def sanitize_for_tts(
     cleaned = _BULLET_LEAD_RE.sub("", cleaned)
     # 3b. Tool-call JSON leaks — strip whole `"...": ...` lines
     cleaned = _TOOL_CALL_LEAK_RE.sub("", cleaned)
-    # 4. Strip emoji (Piper hates them)
+    # 4. Strip emoji (TTS не произносит эмодзи)
     cleaned = _EMOJI_RE.sub("", cleaned)
     # 5. Collapse runs of whitespace
     cleaned = re.sub(r"\s+", " ", cleaned).strip()

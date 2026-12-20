@@ -91,8 +91,8 @@ class TestConfigLoaderLoad:
         loaded = loader.load()
 
         assert isinstance(loaded, dict)
-        assert loaded["stt"]["engine"] == "vosk"
-        assert loaded["tts"]["engine"] == "piper"
+        assert loaded["stt"]["engine"] == "openai"
+        assert loaded["tts"]["engine"] == "silero"
         assert loaded["llm"]["provider"] == "ollama"
 
     def test_load_nonexistent_file_exits(self, tmp_path):

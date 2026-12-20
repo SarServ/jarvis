@@ -1,5 +1,7 @@
 """Тесты Telegram-бота: чистые функции без сети (aiogram не нужен)."""
 
+from pathlib import Path
+
 import pytest
 
 from jarvis.config_schema import validate_config
@@ -8,6 +10,10 @@ from jarvis.telegram_bot import (
     resolve_token,
     split_for_telegram,
 )
+
+# Тестовый конфиг: _ensure_pipeline строит реальный Jarvis по пути к конфигу,
+# поэтому указываем герметичный config.test.yaml вместо пользовательского config.yaml.
+TEST_CONFIG_PATH = Path(__file__).resolve().parent.parent / "config.test.yaml"
 
 
 class TestResolveToken:
@@ -125,7 +131,7 @@ class TestTelegramAssistantFeatures:
         monkeypatch.setattr(llm_module, "HISTORY_FILE", tmp_path / "history.json")
 
         cfg = {"llm": {"provider": "ollama"}, "telegram": {}}
-        assistant = TelegramAssistant(cfg)
+        assistant = TelegramAssistant(cfg, config_path=str(TEST_CONFIG_PATH))
         monkeypatch.setattr(assistant, "_history_dir", lambda: ui_hist)
 
         # Create session
@@ -196,7 +202,7 @@ class TestTelegramAssistantFeatures:
         ui_hist.mkdir()
         monkeypatch.setattr(llm_module, "HISTORY_FILE", tmp_path / "history.json")
 
-        assistant = TelegramAssistant({})
+        assistant = TelegramAssistant({}, config_path=str(TEST_CONFIG_PATH))
         monkeypatch.setattr(assistant, "_history_dir", lambda: ui_hist)
 
         # Create session 1

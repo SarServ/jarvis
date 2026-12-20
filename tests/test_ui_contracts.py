@@ -54,13 +54,13 @@ def test_settings_tab_valid_keys_conformance(tmp_path):
         ("audio.microphone", "sample_rate", 16000),
         ("stt", "engine", "whisper"),
         ("stt.whisper", "model_size", "small"),
-        ("stt.vosk", "model_size", "small-ru"),
+        ("stt.openai", "model", "whisper-1"),
         ("stt", "wake_word", "джарвис"),
         ("stt", "phrase_time_limit", 15),
         ("stt", "silence_threshold", 1.5),
-        ("tts", "engine", "piper"),
-        ("tts.piper", "length_scale", 0.9),
-        ("tts.piper", "speaker_id", 1),
+        ("tts", "engine", "silero"),
+        ("tts.silero", "speaker", "baya"),
+        ("tts.silero", "sample_rate", 48000),
         ("tts.gtts", "lang", "ru"),
         ("tts.gtts", "slow", False),
         ("tts.speecht5", "device", "cpu"),
@@ -240,7 +240,7 @@ def test_mutating_commands_exhaustively_blocked_during_message():
             "command": "set_config_value",
             "section": "stt",
             "key": "engine",
-            "value": "vosk",
+            "value": "openai",
         },
     ]
 
@@ -367,7 +367,9 @@ def test_set_config_value_nested_structures_and_whitespace(tmp_path, monkeypatch
     creates missing intermediate dictionaries, strips surrounding whitespace,
     and preserves file permissions."""
     cfg = tmp_path / "config.yaml"
-    cfg.write_text("audio:\n  microphone: {}\nstt:\n  engine: vosk\n", encoding="utf-8")
+    cfg.write_text(
+        "audio:\n  microphone: {}\nstt:\n  engine: openai\n", encoding="utf-8"
+    )
     cfg.chmod(0o600)
     monkeypatch.setenv("JARVIS_CONFIG_PATH", str(cfg))
     bridge = Bridge()

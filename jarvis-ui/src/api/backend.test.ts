@@ -204,7 +204,7 @@ describe("Configuration and History Wrappers", () => {
   it("getBackendConfig возвращает config при ok", async () => {
     invoke.mockResolvedValueOnce({
       ok: true,
-      config: { stt: { engine: "whisper" }, tts: { engine: "piper" }, llm: { provider: "ollama", model: "qwen2.5:3b" } },
+      config: { stt: { engine: "whisper" }, tts: { engine: "silero" }, llm: { provider: "ollama", model: "qwen2.5:3b" } },
     });
     const cfg = await getBackendConfig();
     expect(cfg.stt?.engine).toBe("whisper");

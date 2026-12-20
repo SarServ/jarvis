@@ -198,10 +198,10 @@ class TestLevelCallback:
         )
 
     def test_engines_accept_on_level_kwarg(self):
-        import jarvis.modules.stt as stt_mod
+        import jarvis.modules.stt_openai as openai_mod
         import jarvis.modules.stt_whisper as whisper_mod
 
-        for cls in (stt_mod.VoskSTT, whisper_mod.WhisperSTT):
+        for cls in (whisper_mod.WhisperSTT, openai_mod.OpenAISTT):
             params = inspect.signature(cls.recognize_from_mic).parameters
             assert "on_level" in params, cls
 

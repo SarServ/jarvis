@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Мастер настройки JARVIS"""
 
-import sys
+import os
 import shutil
-import subprocess
 from pathlib import Path
-
-from jarvis._env import sanitized_env
 
 
 def _check_installed(cmd: str) -> bool:
@@ -24,15 +21,15 @@ def _prompt_yes_no(prompt: str, default: bool = True) -> bool:
 
 
 def step_system_deps():
-    """Проверка системных зависимостей"""
-    print("\n  ── Системные зависимости ──")
+    """Проверка системных зависимостей (KDE Plasma)."""
+    print("\n  ── Системные зависимости (KDE Plasma) ──")
     needed = {
         "mpv": "Плеер для TTS (mpv)",
         "ffplay": "Плеер для TTS (ffmpeg)",
         "paplay": "Плеер для TTS (pulseaudio)",
-        "grimblast": "Скриншоты (Hyprland)",
-        "hyprctl": "Hyprland WM",
+        "spectacle": "Скриншоты (KDE Plasma)",
         "pactl": "Управление громкостью (pulseaudio)",
+        "ydotool": "Ввод текста при диктовке (KDE Wayland)",
     }
     all_ok = True
     for cmd, desc in needed.items():
@@ -49,66 +46,53 @@ def step_system_deps():
     return all_ok
 
 
-VOSK_MODEL_URL = "https://alphacephei.com/vosk/models/vosk-model-small-ru-0.22.zip"
+SILERO_MODEL_BASE_URL = "https://models.silero.ai/models/tts/ru"
 
 
-def _download_vosk_model(dest_dir: Path) -> None:
-    """Скачивает и распаковывает vosk-model-small-ru в ~/models/vosk."""
-    import zipfile
+def _silero_cache_dir() -> Path:
+    """Каталог кэша моделей Silero (тот же, что у SileroTTS)."""
+    return Path(
+        os.environ.get("JARVIS_SILERO_DIR")
+        or (Path.home() / ".local" / "share" / "jarvis" / "silero")
+    )
 
+
+def _download_silero_model(dest_dir: Path, model: str = "v5_ru") -> None:
+    """Скачивает модель Silero TTS v5 в локальный кэш."""
     import requests
 
     dest_dir.mkdir(parents=True, exist_ok=True)
-    zip_path = dest_dir / "vosk-model-small-ru.zip"
-    print(f"     ⏬ {VOSK_MODEL_URL}")
+    dest = dest_dir / f"{model}.pt"
+    url = f"{SILERO_MODEL_BASE_URL}/{model}.pt"
+    print(f"     ⏬ {url}")
     try:
-        with requests.get(VOSK_MODEL_URL, stream=True, timeout=60) as r:
+        with requests.get(url, stream=True, timeout=120) as r:
             r.raise_for_status()
-            with open(zip_path, "wb") as f:
-                for chunk in r.iter_content(chunk_size=1 << 16):
+            tmp = Path(str(dest) + ".part")
+            with open(tmp, "wb") as f:
+                for chunk in r.iter_content(chunk_size=1 << 20):
                     f.write(chunk)
-        with zipfile.ZipFile(zip_path) as zf:
-            # filter="data" отбрасывает ../-пути и абсолютные цели из архива
-            zf.extractall(dest_dir, filter="data")  # type: ignore[call-arg]  # есть с 3.12, стабы mypy старше
-    except Exception as e:
-        print(f"     ❌ Не удалось скачать Vosk модель: {e}")
+            tmp.replace(dest)
+    except Exception as e:  # noqa: BLE001 — мастер не должен падать
+        print(f"     ❌ Не удалось скачать модель Silero: {e}")
         return
-    finally:
-        zip_path.unlink(missing_ok=True)
-    print(f"     ✅ Vosk модель распакована в {dest_dir}")
+    print(f"     ✅ Модель Silero: {dest}")
 
 
 def step_models():
-    """Проверка/установка моделей"""
-    print("\n  ── Модели Vosk и Piper ──")
+    """Проверка/установка модели TTS (Silero v5)."""
+    print("\n  ── Голосовая модель (Silero TTS v5) ──")
 
-    vosk_dir = Path.home() / "models" / "vosk"
-    piper_dir = Path.home() / "models" / "piper"
+    cache_dir = _silero_cache_dir()
+    model = "v5_ru"
+    model_path = cache_dir / f"{model}.pt"
 
-    if vosk_dir.exists() and list(vosk_dir.iterdir()):
-        print(f"     ✅ Vosk: {vosk_dir}")
+    if model_path.exists():
+        print(f"     ✅ Silero: {model_path}")
     else:
-        print(f"     ⚠️  Vosk модель не найдена в {vosk_dir}")
-        if _prompt_yes_no("Скачать Vosk модель (~45MB)?"):
-            _download_vosk_model(vosk_dir)
-
-    if piper_dir.exists() and list(piper_dir.iterdir()):
-        print(f"     ✅ Piper: {piper_dir}")
-    else:
-        print(f"     ⚠️  Piper модель не найдена в {piper_dir}")
-        if _prompt_yes_no("Скачать Piper голос Dmitri (~50MB)?"):
-            subprocess.run(
-                [
-                    sys.executable,
-                    "-m",
-                    "jarvis",
-                    "voice",
-                    "download",
-                    "ru_RU-dmitri-medium",
-                ],
-                cwd=Path(__file__).parent.parent,
-                env=sanitized_env(),
-            )
+        print(f"     ⚠️  Модель Silero не найдена в {cache_dir}")
+        if _prompt_yes_no("Скачать модель Silero v5_ru (~60MB)?"):
+            _download_silero_model(cache_dir, model)
 
 
 def step_python_deps():
@@ -116,13 +100,12 @@ def step_python_deps():
     print("\n  ── Python зависимости ──")
     needed = {
         "yaml": "PyYAML",
-        "vosk": "Vosk STT",
         "pyaudio": "PyAudio",
         "numpy": "NumPy",
         "anthropic": "Anthropic SDK",
         "requests": "HTTP",
         "gtts": "gTTS",
-        "torch": "PyTorch (для VAD)",
+        "torch": "PyTorch (для VAD и Silero TTS)",
     }
     for mod, desc in needed.items():
         try:
@@ -210,21 +193,20 @@ def step_stt_config():
     print("\n  ── Распознавание речи (STT) ──")
     config_path = Path("config.yaml")
     data = _load_raw_config(config_path)
-    current = data.get("stt", {}).get("engine", "whisper")
+    current = data.get("stt", {}).get("engine", "openai")
     print(f"     Текущий движок: {current}")
 
     if not _prompt_yes_no("Настроить STT сейчас?", default=False):
         return
 
     print("     1. Локальный Whisper (faster-whisper)")
-    print("     2. Локальный Vosk")
-    print("     3. Свой OpenAI-совместимый сервер (распознавание по HTTP)")
-    choice = input("     👉 Выбери вариант (1-3) [1]: ").strip() or "1"
+    print("     2. Свой OpenAI-совместимый сервер (распознавание по HTTP)")
+    choice = input("     👉 Выбери вариант (1-2) [2]: ").strip() or "2"
 
     stt = data.setdefault("stt", {})
-    if choice == "2":
-        stt["engine"] = "vosk"
-    elif choice == "3":
+    if choice == "1":
+        stt["engine"] = "whisper"
+    else:
         from jarvis.cli_helpers import (
             _fetch_openai_models,
             _input_str,
@@ -254,11 +236,49 @@ def step_stt_config():
         ocfg["language"] = _input_str(
             "     Язык распознавания", ocfg.get("language", "ru")
         )
-    else:
-        stt["engine"] = "whisper"
 
     _save_raw_config(config_path, data)
     print(f"     ✅ STT сохранён в {config_path} (engine={stt['engine']})")
+
+
+# Голоса Silero TTS v5 (модели v5_ru … v5_6_ru)
+SILERO_VOICES = ("aidar", "baya", "kseniya", "xenia", "eugene")
+
+
+def step_tts_config():
+    """Настройка TTS (Silero v5): выбор голоса."""
+    print("\n  ── Синтез речи (TTS) ──")
+    config_path = Path("config.yaml")
+    data = _load_raw_config(config_path)
+    tts = data.setdefault("tts", {})
+    silero = tts.get("silero", {})
+    current_speaker = silero.get("speaker", "baya")
+    print(
+        f"     Текущий движок: {tts.get('engine', 'silero')}, голос: {current_speaker}"
+    )
+
+    if not _prompt_yes_no("Настроить голос Silero сейчас?", default=False):
+        return
+
+    print("     Доступные голоса Silero v5:")
+    for i, voice in enumerate(SILERO_VOICES, 1):
+        print(f"       {i}. {voice}")
+    choice = input(
+        f"     👉 Выбери голос (1-{len(SILERO_VOICES)}) [текущий {current_speaker}]: "
+    ).strip()
+    if choice.isdigit() and 1 <= int(choice) <= len(SILERO_VOICES):
+        speaker = SILERO_VOICES[int(choice) - 1]
+    elif choice:
+        speaker = choice
+    else:
+        speaker = current_speaker
+
+    tts["engine"] = "silero"
+    silero = tts.setdefault("silero", {})
+    silero.setdefault("model", "v5_ru")
+    silero["speaker"] = speaker
+    _save_raw_config(config_path, data)
+    print(f"     ✅ TTS сохранён в {config_path} (engine=silero, speaker={speaker})")
 
 
 def setup_wizard():
@@ -273,6 +293,7 @@ def setup_wizard():
     step_env()
     step_llm_config()
     step_stt_config()
+    step_tts_config()
     step_models()
 
     print()

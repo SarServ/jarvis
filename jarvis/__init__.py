@@ -64,7 +64,7 @@ def setup_logging(config: dict, verbose: bool = False) -> None:
     ch.setLevel(log_level)
     root.addHandler(ch)
 
-    for noisy in ("vosk", "torch", "urllib3", "anthropic"):
+    for noisy in ("torch", "urllib3", "anthropic"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
 

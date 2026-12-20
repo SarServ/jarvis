@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 class AudioPipeline:
-    """Владеет инстансом STT (Vosk или Whisper) и его lifecycle'ом."""
+    """Владеет инстансом STT (Whisper или OpenAI-совместимый сервер)."""
 
     def __init__(
         self,
@@ -28,7 +28,7 @@ class AudioPipeline:
     ):
         self.config = config
         self.dry_run = dry_run
-        # VoskSTT | WhisperSTT; типы импортируются лениво в start(),
+        # WhisperSTT | OpenAISTT; типы импортируются лениво в start(),
         # поэтому Any вместо union.
         self.stt: Any = None
         self._started = False
@@ -57,12 +57,12 @@ class AudioPipeline:
         audio_cfg = self.config.get("audio", {})
         vad_cfg = self.config.get("vad", {})
         sample_rate = stt_cfg.get("sample_rate", 16000)
-        engine = stt_cfg.get("engine", "vosk")
+        engine = stt_cfg.get("engine", "openai")
 
         device_name = audio_cfg.get("microphone", {}).get("device_name")
         use_vad = vad_cfg.get("enabled", True)
         vad_threshold = vad_cfg.get("silero", {}).get("threshold", 0.5)
-        # None → движок возьмёт свой дефолт (vosk 2.0 / whisper 1.0)
+        # None → движок возьмёт свой дефолт (whisper/openai 1.0)
         silence_threshold = stt_cfg.get("silence_threshold")
 
         if engine == "whisper":
@@ -110,23 +110,9 @@ class AudioPipeline:
                 silence_threshold=silence_threshold,
             )
         else:
-            try:
-                from jarvis.modules.stt import VoskSTT
-            except ImportError as e:
-                raise RuntimeError(
-                    "Движок STT 'vosk' выбран в config.yaml, но vosk не установлен. "
-                    'Варианты: pip install ".[vosk]" — wheels есть только для Python '
-                    "3.10-3.12; либо переключитесь на whisper: config.yaml → "
-                    "stt.engine: whisper (проверка: jarvis doctor)."
-                ) from e
-
-            self.stt = VoskSTT(
-                model_path=stt_cfg["vosk"]["model_path"],
-                sample_rate=sample_rate,
-                device_name=device_name,
-                use_vad=use_vad,
-                vad_threshold=vad_threshold,
-                silence_threshold=silence_threshold,
+            raise RuntimeError(
+                f"Неизвестный движок STT: {engine!r}. "
+                "Доступно: whisper, openai (проверка: jarvis doctor)."
             )
 
         self.stt.list_devices()

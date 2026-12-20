@@ -40,38 +40,13 @@ class TestAudioPipelineStart:
         pipeline.start()
         assert pipeline._started is True
 
-    def test_start_vosk_success(self, sample_config):
-        mock_vosk_cls = MagicMock()
-        mock_vosk_inst = MagicMock()
-        mock_vosk_cls.return_value = mock_vosk_inst
-
-        with patch.dict(
-            "sys.modules", {"jarvis.modules.stt": MagicMock(VoskSTT=mock_vosk_cls)}
-        ):
-            pipeline = AudioPipeline(sample_config, dry_run=False)
+    def test_start_unknown_engine_raises_runtime_error(self, sample_config):
+        bad = dict(sample_config)
+        bad["stt"] = dict(sample_config["stt"])
+        bad["stt"]["engine"] = "macaque"
+        pipeline = AudioPipeline(bad, dry_run=False)
+        with pytest.raises(RuntimeError, match="Неизвестный движок STT"):
             pipeline.start()
-
-            assert pipeline._started is True
-            assert pipeline.stt is mock_vosk_inst
-            mock_vosk_inst.list_devices.assert_called_once()
-            mock_vosk_cls.assert_called_once_with(
-                model_path="/tmp/test-vosk",
-                sample_rate=16000,
-                device_name=None,
-                use_vad=False,
-                vad_threshold=0.5,
-                silence_threshold=None,
-            )
-
-    def test_start_vosk_import_error_raises_runtime_error(self, sample_config):
-        with patch.dict("sys.modules", {"jarvis.modules.stt": None}):
-            # При попытке импорта VoskSTT возникнет ImportError
-            with patch(
-                "builtins.__import__", side_effect=ImportError("No module named 'vosk'")
-            ):
-                pipeline = AudioPipeline(sample_config, dry_run=False)
-                with pytest.raises(RuntimeError, match="Движок STT 'vosk' выбран"):
-                    pipeline.start()
 
     def test_start_whisper_success(self, sample_config):
         whisper_config = dict(sample_config)

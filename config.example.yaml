@@ -1,5 +1,5 @@
 # JARVIS Configuration File
-# Голосовой ассистент для CachyOS + Hyprland
+# Голосовой ассистент для CachyOS + KDE Plasma
 
 # === АУДИО ===
 audio:
@@ -15,15 +15,10 @@ audio:
 
 # === РАСПОЗНАВАНИЕ РЕЧИ (STT) ===
 stt:
-  engine: "whisper"  # vosk | whisper | openai (openai = свой сервер распознавания по HTTP)
+  engine: "openai"  # whisper | openai (openai = свой сервер распознавания по HTTP)
   sample_rate: 16000
 
-  # Vosk (лёгкий, быстрый, для команд)
-  vosk:
-    model_path: "auto"  # auto = поиск в models/, ~/.local/share/vosk
-    # sample_rate наследуется из stt.sample_rate
-
-  # Whisper (точный, но тяжелее, для диалогов)
+  # Whisper (локальный, точный, но тяжелее)
   whisper:
     model_path: null  # путь к локальной модели (null = автозагрузка model_size из HuggingFace)
     model_size: "base"  # tiny | base | small | medium | large (используется если model_path=null)
@@ -73,7 +68,7 @@ stt:
 
   # Таймауты
   phrase_time_limit: 10  # секунд
-  silence_threshold: null  # секунд тишины = конец фразы; null = дефолт движка (vosk 2.0, whisper 1.0)
+  silence_threshold: null  # секунд тишины = конец фразы; null = дефолт движка (whisper/openai 1.0)
   multi_turn_timeout: 10  # секунд ожидания продолжения разговора (после ответа)
   wake_mode: "classic"   # classic | vad — метод детекции wake word
 
@@ -88,17 +83,18 @@ vad:
 
 # === СИНТЕЗ РЕЧИ (TTS) ===
 tts:
-  engine: "piper"  # piper | gtts | speecht5
+  engine: "silero"  # silero | gtts | speecht5
 
-  piper:
-    binary_path: "$HOME/.local/bin/piper"
-    model_path: "$HOME/models/piper/ru_RU-dmitri-medium.onnx"
-    config_path: "auto"
-    lib_path: "/usr/share/steam/compatibilitytools.d/proton-ge-custom/files/lib/x86_64-linux-gnu"  # Только для Arch/CachyOS
-    speaker_id: 0
-    length_scale: 1.0  # скорость (1.0 = норма, <1 = быстрее, >1 = медленнее)
+  # Silero TTS v5 — нейросетевой русский синтез (офлайн, после первой загрузки)
+  # Модель кэшируется в ~/.local/share/jarvis/silero (или $JARVIS_SILERO_DIR).
+  silero:
+    model: "v5_ru"          # v5_ru | v5_2_ru … v5_6_ru
+    speaker: "baya"         # aidar | baya | kseniya | xenia | eugene
+    sample_rate: 48000      # 8000 | 24000 | 48000
+    device: "cpu"           # cpu | cuda
+    jarvis_fx: false        # акустический фильтр-интерком (Marvel FX)
 
-  # Fallback на gTTS если Piper не работает
+  # Fallback на gTTS если основной движок не работает
   gtts:
     lang: "ru"
     slow: false

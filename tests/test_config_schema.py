@@ -20,9 +20,8 @@ from jarvis.config_schema import (
 
 
 class TestSTTConfig:
-    def test_engine_valid_vosk(self):
-        c = STTConfig(engine="vosk")
-        assert c.engine == "vosk"
+    def test_engine_default_is_openai(self):
+        assert STTConfig().engine == "openai"
 
     def test_engine_valid_whisper(self):
         c = STTConfig(engine="whisper")
@@ -79,7 +78,7 @@ class TestSTTConfig:
 
 class TestTTSConfig:
     def test_engine_valid(self):
-        for engine in ("piper", "gtts", "speecht5"):
+        for engine in ("silero", "gtts", "speecht5"):
             assert TTSConfig(engine=engine).engine == engine
 
     def test_engine_invalid(self):
@@ -89,7 +88,7 @@ class TestTTSConfig:
 
     def test_defaults(self):
         c = TTSConfig()
-        assert c.engine == "piper"
+        assert c.engine == "silero"
         assert c.gtts.lang == "ru"
         assert c.speecht5.device == "cpu"
 
@@ -155,8 +154,8 @@ class TestJarvisConfigFull:
     def test_empty_dict_uses_all_defaults(self):
         c = JarvisConfig()
         assert c.audio.microphone.sample_rate == 48000
-        assert c.stt.engine == "vosk"
-        assert c.tts.engine == "piper"
+        assert c.stt.engine == "openai"
+        assert c.tts.engine == "silero"
         assert c.llm.provider == "ollama"
         assert c.commands.execution_timeout == 30
         assert c.logging.level == "INFO"
@@ -167,7 +166,7 @@ class TestJarvisConfigFull:
         c = JarvisConfig(stt={"engine": "whisper"})
         assert c.stt.engine == "whisper"
         assert c.stt.sample_rate == 16000  # default
-        assert c.tts.engine == "piper"  # default
+        assert c.tts.engine == "silero"  # default
 
     def test_unknown_top_level_field_rejected(self):
         """extra="forbid" (решение 2026-08-28): опечатка в ключе конфига
@@ -201,7 +200,7 @@ class TestValidateConfig:
 
         out = validate_config({})
         assert isinstance(out, dict)
-        assert out["stt"]["engine"] == "vosk"
+        assert out["stt"]["engine"] == "openai"
 
     def test_round_trip_preserves_values(self):
         """Значения заданные пользователем сохраняются в output."""
@@ -276,6 +275,12 @@ class TestNoDeadConfigKeys:
         assert not hasattr(silero, "min_speech_duration")
         assert not hasattr(silero, "min_silence_duration")
         assert not hasattr(silero, "speech_pad_ms")
+
+    def test_stt_has_no_vosk_section(self):
+        assert not hasattr(STTConfig(), "vosk")
+
+    def test_tts_has_no_piper_section(self):
+        assert not hasattr(TTSConfig(), "piper")
 
 
 class TestContractUndocumentedKeys:

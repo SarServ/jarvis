@@ -984,18 +984,17 @@ export default function SettingsTab() {
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <Field label="Движок распознавания речи (STT)">
                     <select
-                      value={cfg.stt?.engine ?? "whisper"}
+                      value={cfg.stt?.engine ?? "openai"}
                       onChange={(e) => handleSaveConfigKey("stt", "engine", e.target.value)}
                       className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
                     >
-                      <option value="whisper">faster-whisper (высокая точность)</option>
-                      <option value="vosk">Vosk (быстрый оффлайн-движок)</option>
                       <option value="openai">OpenAI-совместимый сервер (свой URL)</option>
+                      <option value="whisper">faster-whisper (высокая точность)</option>
                     </select>
                   </Field>
 
-                  {/* Model size selector: depends on whether whisper or vosk is chosen */}
-                  {(cfg.stt?.engine ?? "whisper") === "whisper" ? (
+                  {/* Model selector: зависит от выбранного движка STT */}
+                  {(cfg.stt?.engine ?? "openai") === "whisper" ? (
                     <Field label="Размер модели Whisper">
                       <select
                         value={cfg.stt?.whisper?.model_size ?? "tiny"}
@@ -1010,7 +1009,7 @@ export default function SettingsTab() {
                         <option value="large-v3">large-v3 (~3.1 ГБ, максимальное качество)</option>
                       </select>
                     </Field>
-                  ) : (cfg.stt?.engine ?? "whisper") === "openai" ? (
+                  ) : (
                     <Field label="Модель распознавания" hint="Название модели на вашем сервере, например whisper-1">
                       <input
                         type="text"
@@ -1022,22 +1021,10 @@ export default function SettingsTab() {
                         className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
                       />
                     </Field>
-                  ) : (
-                    <Field label="Размер модели Vosk">
-                      <select
-                        value={cfg.stt?.vosk?.model_size ?? "small-ru"}
-                        onChange={(e) => handleSaveConfigKey("stt.vosk", "model_size", e.target.value)}
-                        className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
-                      >
-                        <option value="small-ru">small-ru (~45 МБ, легковесная оффлайн)</option>
-                        <option value="ru">ru (~1.5 ГБ, стандартная русская)</option>
-                        <option value="large-ru">large-ru (~2.5 ГБ, максимальный словарь)</option>
-                      </select>
-                    </Field>
                   )}
                 </div>
 
-                {(cfg.stt?.engine ?? "whisper") === "openai" && (
+                {(cfg.stt?.engine ?? "openai") === "openai" && (
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <Field
                       label="URL OpenAI-совместимого STT-сервера"
@@ -1170,56 +1157,90 @@ export default function SettingsTab() {
               <div className="flex flex-col gap-4">
                 <Field label="Движок синтеза речи (TTS)">
                   <select
-                    value={cfg.tts?.engine ?? "piper"}
+                    value={cfg.tts?.engine ?? "silero"}
                     onChange={(e) => handleSaveConfigKey("tts", "engine", e.target.value)}
                     className="rounded-lg border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:border-accent"
                   >
-                    <option value="piper">Piper — быстрый локальный нейросетевой синтез (оффлайн)</option>
+                    <option value="silero">Silero TTS v5 — локальный нейросетевой синтез, выбор голоса (оффлайн)</option>
                     <option value="gtts">Google TTS — облачный синтез речи (требует интернет)</option>
                     <option value="speecht5">SpeechT5 — локальная нейросетевая модель (Hugging Face)</option>
                   </select>
                 </Field>
 
                 {/* Engine-specific TTS settings */}
-                {(cfg.tts?.engine ?? "piper") === "piper" && (
+                {(cfg.tts?.engine ?? "silero") === "silero" && (
                   <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4">
                     <p className="text-xs text-text-muted">
-                      Piper — быстрый локальный нейросетевой синтез речи. Работает оффлайн, обеспечивает естественное русское произношение.
+                      Silero TTS v5 — нейросетевой русский синтез речи. Работает оффлайн (после первой загрузки модели).
                     </p>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-                      <Field label="Скорость речи Piper (length_scale)" hint="1.0 — нормальная, 0.8 — быстрее, 1.2 — медленнее">
-                        <input
-                          type="number"
-                          step="0.05"
-                          min="0.5"
-                          max="2.0"
-                          onKeyDown={handleDecimalKeyDown}
-                          defaultValue={cfg.tts?.piper?.length_scale ?? 1.0}
-                          onBlur={(e) => {
-                            const val = Math.max(0.5, Math.min(2.0, parseFloat(e.target.value) || 1.0));
-                            handleSaveConfigKey("tts.piper", "length_scale", val);
-                          }}
-                          className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
-                        />
-                      </Field>
-
-                      <Field label="Голос / Диктор Piper" hint="Выбор голоса диктора">
+                      <Field label="Модель Silero" hint="Версия модели; список голосов зависит от версии">
                         <select
-                          value={cfg.tts?.piper?.speaker_id ?? 0}
-                          onChange={(e) => handleSaveConfigKey("tts.piper", "speaker_id", parseInt(e.target.value, 10) || 0)}
+                          value={cfg.tts?.silero?.model ?? "v5_ru"}
+                          onChange={(e) => handleSaveConfigKey("tts.silero", "model", e.target.value)}
                           className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
                         >
-                          <option value={0}>0 — Основной голос (по умолчанию)</option>
-                          <option value={1}>1 — Альтернативный голос 1</option>
-                          <option value={2}>2 — Альтернативный голос 2</option>
-                          <option value={3}>3 — Альтернативный голос 3</option>
+                          <option value="v5_ru">v5_ru</option>
+                          <option value="v5_2_ru">v5_2_ru</option>
+                          <option value="v5_3_ru">v5_3_ru</option>
+                          <option value="v5_4_ru">v5_4_ru</option>
+                          <option value="v5_5_ru">v5_5_ru</option>
+                          <option value="v5_6_ru">v5_6_ru</option>
+                        </select>
+                      </Field>
+
+                      <Field label="Голос Silero" hint="Диктор синтеза">
+                        <select
+                          value={cfg.tts?.silero?.speaker ?? "baya"}
+                          onChange={(e) => handleSaveConfigKey("tts.silero", "speaker", e.target.value)}
+                          className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
+                        >
+                          <option value="aidar">aidar</option>
+                          <option value="baya">baya</option>
+                          <option value="kseniya">kseniya</option>
+                          <option value="xenia">xenia</option>
+                          <option value="eugene">eugene</option>
+                        </select>
+                      </Field>
+
+                      <Field label="Частота дискретизации" hint="Качество синтеза">
+                        <select
+                          value={cfg.tts?.silero?.sample_rate ?? 48000}
+                          onChange={(e) => handleSaveConfigKey("tts.silero", "sample_rate", parseInt(e.target.value, 10) || 48000)}
+                          className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
+                        >
+                          <option value={8000}>8000 Гц</option>
+                          <option value={24000}>24000 Гц</option>
+                          <option value={48000}>48000 Гц</option>
+                        </select>
+                      </Field>
+
+                      <Field label="Устройство (device)">
+                        <select
+                          value={cfg.tts?.silero?.device ?? "cpu"}
+                          onChange={(e) => handleSaveConfigKey("tts.silero", "device", e.target.value)}
+                          className="rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
+                        >
+                          <option value="cpu">Процессор (CPU)</option>
+                          <option value="cuda">Видеокарта (CUDA / GPU)</option>
                         </select>
                       </Field>
                     </div>
+                    <Field label="Акустический фильтр JARVIS (интерком)">
+                      <div className="flex items-center h-9">
+                        <input
+                          type="checkbox"
+                          checked={cfg.tts?.silero?.jarvis_fx ?? false}
+                          onChange={(e) => handleSaveConfigKey("tts.silero", "jarvis_fx", e.target.checked)}
+                          className="h-4 w-4 rounded text-accent focus:ring-accent"
+                        />
+                        <span className="ml-2 text-xs text-text-muted">Включить эффект интеркома</span>
+                      </div>
+                    </Field>
                   </div>
                 )}
 
-                {(cfg.tts?.engine ?? "piper") === "gtts" && (
+                {(cfg.tts?.engine ?? "silero") === "gtts" && (
                   <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4">
                     <p className="text-xs text-text-muted">
                       Google TTS — облачный сервис синтеза речи Google. Требует активного интернет-соединения.
@@ -1250,7 +1271,7 @@ export default function SettingsTab() {
                   </div>
                 )}
 
-                {(cfg.tts?.engine ?? "piper") === "speecht5" && (
+                {(cfg.tts?.engine ?? "silero") === "speecht5" && (
                   <div className="flex flex-col gap-3 rounded-xl border border-border bg-surface p-4">
                     <p className="text-xs text-text-muted">
                       SpeechT5 — локальная нейросетевая модель синтеза речи (Hugging Face).

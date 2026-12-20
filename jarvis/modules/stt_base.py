@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Общая база для STT-движков (VoskSTT / WhisperSTT).
+Общая база для STT-движков (WhisperSTT / OpenAISTT).
 
 Сюда вынесено всё, что не зависит от конкретного движка:
 поиск микрофона в PyAudio, частота/каналы устройства, список устройств,
@@ -22,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 class BaseSTT:
-    """Общая обвязка микрофона для VoskSTT и WhisperSTT."""
+    """Общая обвязка микрофона для WhisperSTT и OpenAISTT."""
 
     def __init__(self, sample_rate: int = 16000, device_name: Optional[str] = None):
         """

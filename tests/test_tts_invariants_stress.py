@@ -1,19 +1,20 @@
 """Adversarial stress test suite for TTS Invariant Preservation (Requirement R4).
 
 Verifies that under NO circumstance do <think>...</think> tokens reach speech output,
-audio queue, or synthesizer across ResponsePipeline, TTSWorker, TTSManager, and PiperTTS.
+audio queue, or synthesizer across ResponsePipeline, TTSWorker, TTSManager, and SileroTTS.
 """
 
 from __future__ import annotations
 
-from pathlib import Path
 import tempfile
 import time
 from unittest.mock import MagicMock, patch
+
+import numpy as np
 import pytest
 
 from jarvis.modules.tts import (
-    PiperTTS,
+    SileroTTS,
     TTSManager,
     TTSWorker,
     _strip_thinking,
@@ -253,7 +254,7 @@ class TestTTSWorkerInvariants:
 # =====================================================================
 class TestTTSManagerInvariants:
     def test_tts_manager_speak_strips_thinking_tags(self):
-        cfg = {"engine": "piper", "piper": {}, "gtts": {}}
+        cfg = {"engine": "silero", "silero": {}, "gtts": {}}
         mgr = TTSManager(cfg)
         mock_primary = MagicMock()
         mgr.primary = mock_primary
@@ -263,7 +264,7 @@ class TestTTSManagerInvariants:
         mock_primary.speak.assert_called_once_with("Чистый ответ")
 
     def test_tts_manager_speak_only_thinking_returns_false(self):
-        cfg = {"engine": "piper", "piper": {}, "gtts": {}}
+        cfg = {"engine": "silero", "silero": {}, "gtts": {}}
         mgr = TTSManager(cfg)
         mock_primary = MagicMock()
         mgr.primary = mock_primary
@@ -273,7 +274,7 @@ class TestTTSManagerInvariants:
         mock_primary.speak.assert_not_called()
 
     def test_tts_manager_fallback_receives_stripped_text(self):
-        cfg = {"engine": "piper", "piper": {}, "gtts": {}}
+        cfg = {"engine": "silero", "silero": {}, "gtts": {}}
         mgr = TTSManager(cfg)
         mock_primary = MagicMock()
         mock_primary.speak.side_effect = RuntimeError("Primary failure")
@@ -289,66 +290,50 @@ class TestTTSManagerInvariants:
 
 
 # =====================================================================
-# 5. PiperTTS Invariants
+# 5. SileroTTS Invariants
 # =====================================================================
-class TestPiperTTSInvariants:
-    def test_piper_speak_strips_thinking_before_synthesis(self):
+class TestSileroTTSInvariants:
+    def _make(self, tmpdir):
+        silero = SileroTTS(cache_dir=tmpdir)
+        silero._synthesize = MagicMock(return_value=np.zeros(16, dtype=np.float32))
+        silero._play_audio = MagicMock()
+        return silero
+
+    def test_silero_speak_strips_thinking_before_synthesis(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            dummy_model = Path(tmpdir) / "voice.onnx"
-            dummy_model.touch()
-            with patch("subprocess.run"):
-                piper = PiperTTS(str(dummy_model))
+            silero = self._make(tmpdir)
 
-            piper._speak_oneshot = MagicMock(return_value=True)
-            piper.use_coprocess = False
-
-            res = piper.speak("<think>внутренний диалог</think>Синтезируемый текст")
+            res = silero.speak(
+                "<" + "think>внутренний диалог<" + "/think>Синтезируемый текст"
+            )
             assert res is True
-            piper._speak_oneshot.assert_called_once()
-            called_text = piper._speak_oneshot.call_args[0][0]
+            silero._synthesize.assert_called_once()
+            called_text = silero._synthesize.call_args[0][0]
             assert called_text == "Синтезируемый текст"
 
-    def test_piper_speak_only_thinking_aborts_early(self):
+    def test_silero_speak_only_thinking_aborts_early(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            dummy_model = Path(tmpdir) / "voice.onnx"
-            dummy_model.touch()
-            with patch("subprocess.run"):
-                piper = PiperTTS(str(dummy_model))
+            silero = self._make(tmpdir)
 
-            piper._speak_oneshot = MagicMock(return_value=True)
-            piper.use_coprocess = False
-
-            res = piper.speak("<think>только мысли</think>")
+            res = silero.speak("<" + "think>только мысли<" + "/think>")
             assert res is False
-            piper._speak_oneshot.assert_not_called()
+            silero._synthesize.assert_not_called()
 
-    def test_piper_speak_unclosed_thinking_aborts_early(self):
+    def test_silero_speak_unclosed_thinking_aborts_early(self):
         with tempfile.TemporaryDirectory() as tmpdir:
-            dummy_model = Path(tmpdir) / "voice.onnx"
-            dummy_model.touch()
-            with patch("subprocess.run"):
-                piper = PiperTTS(str(dummy_model))
+            silero = self._make(tmpdir)
 
-            piper._speak_oneshot = MagicMock(return_value=True)
-            piper.use_coprocess = False
-
-            res = piper.speak("<think>незакрытые мысли")
+            res = silero.speak("<" + "think>незакрытые мысли")
             assert res is False
-            piper._speak_oneshot.assert_not_called()
+            silero._synthesize.assert_not_called()
 
-    def test_piper_speak_space_orphan_tag_leak(self):
-        """Adversarial check: direct call to PiperTTS with '< /think>'."""
+    def test_silero_speak_space_orphan_tag_leak(self):
+        """Adversarial check: direct call to SileroTTS with the orphan close tag."""
         with tempfile.TemporaryDirectory() as tmpdir:
-            dummy_model = Path(tmpdir) / "voice.onnx"
-            dummy_model.touch()
-            with patch("subprocess.run"):
-                piper = PiperTTS(str(dummy_model))
+            silero = self._make(tmpdir)
 
-            piper._speak_oneshot = MagicMock(return_value=True)
-            piper.use_coprocess = False
-
-            piper.speak("< /think>Синтезируемый текст")
-            called_text = piper._speak_oneshot.call_args[0][0]
+            silero.speak("<" + " /think>Синтезируемый текст")
+            called_text = silero._synthesize.call_args[0][0]
             assert called_text == "Синтезируемый текст", (
-                "Invariant preserved: < /think> stripped before reaching synthesizer"
+                "Invariant preserved: orphan close tag stripped before synthesizer"
             )

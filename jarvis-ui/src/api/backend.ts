@@ -202,7 +202,6 @@ export interface BackendConfigTree {
     silence_threshold?: number | null;
     multi_turn_timeout?: number;
     wake_mode?: string;
-    vosk?: { model_path?: string; model_size?: string };
     whisper?: {
       model_path?: string | null;
       model_size?: string;
@@ -224,12 +223,12 @@ export interface BackendConfigTree {
   };
   tts?: {
     engine?: string;
-    piper?: {
-      binary_path?: string | null;
-      model_path?: string | null;
-      config_path?: string | null;
-      speaker_id?: number;
-      length_scale?: number;
+    silero?: {
+      model?: string;
+      speaker?: string;
+      sample_rate?: number;
+      device?: string;
+      jarvis_fx?: boolean;
     };
     gtts?: { lang?: string; slow?: boolean };
     speecht5?: {
@@ -488,7 +487,7 @@ const DEFAULT_MOCK_CONFIG: BackendConfigTree = {
     output: { device_name: null, sample_rate: 48000 },
   },
   stt: {
-    engine: "whisper",
+    engine: "openai",
     sample_rate: 16000,
     wake_word: "джарвис",
     wake_word_alternatives: ["жарвис", "джервис", "jarvis"],
@@ -497,7 +496,6 @@ const DEFAULT_MOCK_CONFIG: BackendConfigTree = {
     silence_threshold: 1.0,
     multi_turn_timeout: 10,
     wake_mode: "classic",
-    vosk: { model_size: "small-ru", model_path: "auto" },
     whisper: { model_size: "tiny", partial_interval_ms: 1000 },
   },
   vad: {
@@ -506,8 +504,8 @@ const DEFAULT_MOCK_CONFIG: BackendConfigTree = {
     silero: { threshold: 0.5 },
   },
   tts: {
-    engine: "piper",
-    piper: { speaker_id: 0, length_scale: 1.0 },
+    engine: "silero",
+    silero: { model: "v5_ru", speaker: "baya", sample_rate: 48000 },
   },
   llm: {
     provider: "openai",
