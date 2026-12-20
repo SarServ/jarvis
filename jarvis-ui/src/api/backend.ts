@@ -208,6 +208,14 @@ export interface BackendConfigTree {
       model_size?: string;
       partial_interval_ms?: number;
     };
+    openai?: {
+      base_url?: string;
+      api_key?: string | null;
+      model?: string;
+      language?: string;
+      partial_interval_ms?: number;
+      timeout?: number;
+    };
   };
   vad?: {
     enabled?: boolean;

@@ -44,12 +44,26 @@ class WhisperConfig(BaseModel):
     hallucination_silence_threshold: float = 2.0
 
 
+class OpenAISTTConfig(BaseModel):
+    model_config = ConfigDict(extra="forbid")  # опечатка в ключе = ошибка валидации
+    # Любой сервер формата OpenAI: whisper.cpp server, faster-whisper-server,
+    # LM Studio, vLLM, OpenAI и т.п. POST {base_url}/audio/transcriptions
+    base_url: str = "http://127.0.0.1:8081/v1"
+    api_key: Optional[str] = None  # None/пусто = без авторизации
+    model: str = "whisper-1"
+    language: str = "ru"
+    # Интервал промежуточных гипотез (мс); 0 = выключить
+    partial_interval_ms: int = Field(default=1000, ge=0)
+    timeout: int = 60
+
+
 class STTConfig(BaseModel):
     model_config = ConfigDict(extra="forbid")  # опечатка в ключе = ошибка валидации
     engine: str = "vosk"
     sample_rate: int = 16000
     vosk: VoskConfig = Field(default_factory=VoskConfig)
     whisper: WhisperConfig = Field(default_factory=WhisperConfig)
+    openai: OpenAISTTConfig = Field(default_factory=OpenAISTTConfig)
     wake_word: str = "джарвис"
     wake_word_alternatives: list = ["жарвис", "джервис", "jarvis"]
     phrase_time_limit: int = 10
@@ -63,7 +77,7 @@ class STTConfig(BaseModel):
     @field_validator("engine")
     @classmethod
     def validate_engine(cls, v: str) -> str:
-        allowed = ("vosk", "whisper")
+        allowed = ("vosk", "whisper", "openai")
         if v not in allowed:
             raise ValueError(f"STT engine must be one of {allowed}, got '{v}'")
         return v

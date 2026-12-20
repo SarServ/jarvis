@@ -66,6 +66,20 @@ class TestRunChecks:
         data_check = next(c for c in checks if c["name"] == "Словари команд")
         assert data_check["status"] == WARN
 
+    def test_openai_stt_reports_endpoint(self, tmp_path):
+        """engine: openai → доктор показывает сервер без сетевого запроса."""
+        config = yaml.safe_load(REPO_CONFIG.read_text(encoding="utf-8"))
+        config["stt"]["engine"] = "openai"
+        config["stt"]["openai"] = {
+            "base_url": "http://127.0.0.1:8081/v1",
+            "model": "whisper-1",
+        }
+        checks = _run_with_config_dict(tmp_path, config)
+        stt_check = next(c for c in checks if c["name"] == "STT (openai)")
+        assert stt_check["status"] == OK
+        assert "whisper-1" in stt_check["detail"]
+        assert "127.0.0.1:8081" in stt_check["detail"]
+
 
 class TestExitCode:
     def test_warn_is_zero(self):

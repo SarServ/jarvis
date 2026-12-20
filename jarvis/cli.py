@@ -456,6 +456,7 @@ def main():
     )
 
     # ── setup ──
+    sub.add_parser("setup", help="Мастер настройки JARVIS")
 
     # ── test ──
     p_test = sub.add_parser("test", help="Тест модулей (dry-run)")

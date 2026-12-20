@@ -150,6 +150,117 @@ def step_env():
                 print("     ✅ .env создан. Заполни ключи!")
 
 
+def _load_raw_config(path: Path) -> dict:
+    """Читает config.yaml как есть (сохраняя ${VAR}-плейсхолдеры).
+
+    Если файла нет — берёт за основу config.example.yaml.
+    """
+    import yaml
+
+    source = path if path.exists() else Path("config.example.yaml")
+    if source.exists():
+        try:
+            data = yaml.safe_load(source.read_text(encoding="utf-8"))
+        except Exception as e:  # noqa: BLE001 — мастер не должен падать
+            print(f"     ⚠️  Не удалось прочитать {source}: {e}")
+            data = None
+        if isinstance(data, dict):
+            return data
+    return {}
+
+
+def _save_raw_config(path: Path, data: dict) -> None:
+    """Пишет конфиг с сохранением юникода (кириллица) и порядка ключей."""
+    import yaml
+
+    path.write_text(
+        yaml.safe_dump(data, allow_unicode=True, sort_keys=False),
+        encoding="utf-8",
+    )
+
+
+def step_llm_config():
+    """Интерактивная настройка LLM, включая свой OpenAI-совместимый сервер."""
+    print("\n  ── Языковая модель (LLM) ──")
+    config_path = Path("config.yaml")
+    data = _load_raw_config(config_path)
+    current = data.get("llm", {}).get("provider", "?")
+    print(f"     Текущий провайдер: {current}")
+
+    if not _prompt_yes_no("Настроить LLM сейчас?", default=False):
+        return
+
+    from jarvis.cli_helpers import select_provider_interactive
+
+    try:
+        provider, override = select_provider_interactive(data)
+    except SystemExit:
+        print("     ⏭️  Настройка LLM пропущена")
+        return
+
+    llm = data.setdefault("llm", {})
+    llm["provider"] = provider
+    llm.setdefault(provider, {}).update(override)
+    _save_raw_config(config_path, data)
+    print(f"     ✅ LLM сохранён в {config_path} ({provider})")
+
+
+def step_stt_config():
+    """Настройка STT, включая распознавание на OpenAI-совместимом сервере."""
+    print("\n  ── Распознавание речи (STT) ──")
+    config_path = Path("config.yaml")
+    data = _load_raw_config(config_path)
+    current = data.get("stt", {}).get("engine", "whisper")
+    print(f"     Текущий движок: {current}")
+
+    if not _prompt_yes_no("Настроить STT сейчас?", default=False):
+        return
+
+    print("     1. Локальный Whisper (faster-whisper)")
+    print("     2. Локальный Vosk")
+    print("     3. Свой OpenAI-совместимый сервер (распознавание по HTTP)")
+    choice = input("     👉 Выбери вариант (1-3) [1]: ").strip() or "1"
+
+    stt = data.setdefault("stt", {})
+    if choice == "2":
+        stt["engine"] = "vosk"
+    elif choice == "3":
+        from jarvis.cli_helpers import (
+            _fetch_openai_models,
+            _input_str,
+            _pick_model,
+        )
+
+        stt["engine"] = "openai"
+        ocfg = stt.setdefault("openai", {})
+        base_url = _input_str(
+            "     base URL сервера (напр. http://127.0.0.1:8081/v1)",
+            ocfg.get("base_url", "http://127.0.0.1:8081/v1"),
+        )
+        ocfg["base_url"] = base_url.rstrip("/")
+        api_key = input("     API-ключ (Enter, если не требуется): ").strip()
+        ocfg["api_key"] = api_key or None
+
+        print(f"     🔍 Проверяю {ocfg['base_url']}...")
+        models = _fetch_openai_models(ocfg["base_url"], api_key)
+        if models:
+            print(f"     ✅ Сервер отвечает. Моделей: {len(models)}")
+            ocfg["model"] = _pick_model(models, "     👉 Выбери модель распознавания")
+        else:
+            print("     ⚠️  Список моделей не получен — введи вручную")
+            ocfg["model"] = _input_str(
+                "     ✏️  Модель распознавания", ocfg.get("model", "whisper-1")
+            )
+        ocfg["language"] = _input_str(
+            "     Язык распознавания", ocfg.get("language", "ru")
+        )
+    else:
+        stt["engine"] = "whisper"
+
+    _save_raw_config(config_path, data)
+    print(f"     ✅ STT сохранён в {config_path} (engine={stt['engine']})")
+
+
 def setup_wizard():
     """Запуск мастера настройки"""
     print()
@@ -160,6 +271,8 @@ def setup_wizard():
     step_system_deps()
     step_python_deps()
     step_env()
+    step_llm_config()
+    step_stt_config()
     step_models()
 
     print()

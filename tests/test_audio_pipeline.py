@@ -110,6 +110,49 @@ class TestAudioPipelineStart:
                 silence_threshold=None,
             )
 
+    def test_start_openai_success(self, sample_config):
+        openai_config = dict(sample_config)
+        openai_config["stt"] = dict(sample_config["stt"])
+        openai_config["stt"]["engine"] = "openai"
+        openai_config["stt"]["openai"] = {
+            "base_url": "http://127.0.0.1:8081/v1",
+            "api_key": "sk-test",
+            "model": "whisper-1",
+            "language": "ru",
+            "timeout": 42,
+            "partial_interval_ms": 700,
+        }
+        openai_config["vad"] = {"enabled": True, "silero": {"threshold": 0.6}}
+        openai_config["audio"] = {"microphone": {"device_name": "USB Mic"}}
+
+        mock_cls = MagicMock()
+        mock_inst = MagicMock()
+        mock_cls.return_value = mock_inst
+
+        with patch.dict(
+            "sys.modules",
+            {"jarvis.modules.stt_openai": MagicMock(OpenAISTT=mock_cls)},
+        ):
+            pipeline = AudioPipeline(openai_config, dry_run=False)
+            pipeline.start()
+
+            assert pipeline._started is True
+            assert pipeline.stt is mock_inst
+            mock_inst.list_devices.assert_called_once()
+            mock_cls.assert_called_once_with(
+                base_url="http://127.0.0.1:8081/v1",
+                api_key="sk-test",
+                model="whisper-1",
+                language="ru",
+                timeout=42,
+                partial_interval_ms=700,
+                sample_rate=16000,
+                device_name="USB Mic",
+                use_vad=True,
+                vad_threshold=0.6,
+                silence_threshold=None,
+            )
+
 
 class TestAudioPipelineRecognize:
     def test_recognize_dry_run_returns_none(self, sample_config):

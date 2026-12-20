@@ -159,6 +159,24 @@ def _check_stt(config: dict) -> dict[str, Any]:
         size = wcfg.get("model_size", "base")
         return {"name": "STT (whisper)", "status": OK, "detail": f"model_size={size}"}
 
+    if engine == "openai":
+        # Сеть намеренно не опрашивается (контракт doctor: сеть только для
+        # ollama). Просто показываем, что сконфигурировано.
+        ocfg = stt_cfg.get("openai", {})
+        base_url = ocfg.get("base_url") or ""
+        model = ocfg.get("model", "?")
+        if not base_url:
+            return {
+                "name": "STT (openai)",
+                "status": WARN,
+                "detail": "base_url не задан — запусти jarvis setup",
+            }
+        return {
+            "name": "STT (openai)",
+            "status": OK,
+            "detail": f"{model} @ {base_url}",
+        }
+
     try:
         from jarvis.modules.stt import VoskSTT  # noqa: PLC0415
     except ImportError:

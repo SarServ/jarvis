@@ -15,7 +15,7 @@ audio:
 
 # === РАСПОЗНАВАНИЕ РЕЧИ (STT) ===
 stt:
-  engine: "whisper"  # vosk | whisper
+  engine: "whisper"  # vosk | whisper | openai (openai = свой сервер распознавания по HTTP)
   sample_rate: 16000
 
   # Vosk (лёгкий, быстрый, для команд)
@@ -37,6 +37,17 @@ stt:
     temperature: 0.0
     no_speech_threshold: 0.6
     hallucination_silence_threshold: 2.0
+
+  # OpenAI-совместимый сервер распознавания (engine: openai): whisper.cpp
+  # server, faster-whisper-server, LM Studio, vLLM, OpenAI и т.п.
+  # Распознавание идёт POST-запросом на {base_url}/audio/transcriptions.
+  openai:
+    base_url: "http://127.0.0.1:8081/v1"  # свой сервер формата OpenAI
+    api_key: null  # null/пусто = без авторизации (локальный сервер)
+    model: "whisper-1"  # имя модели на сервере; подсказка: список GET {base_url}/models
+    language: "ru"
+    partial_interval_ms: 1000  # промежуточные гипотезы каждые N мс (0 = выключить)
+    timeout: 60  # секунд на HTTP-запрос распознавания
 
   # Wake word detection
   wake_word: "джарвис"

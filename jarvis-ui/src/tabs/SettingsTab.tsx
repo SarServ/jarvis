@@ -990,6 +990,7 @@ export default function SettingsTab() {
                     >
                       <option value="whisper">faster-whisper (высокая точность)</option>
                       <option value="vosk">Vosk (быстрый оффлайн-движок)</option>
+                      <option value="openai">OpenAI-совместимый сервер (свой URL)</option>
                     </select>
                   </Field>
 
@@ -1009,6 +1010,18 @@ export default function SettingsTab() {
                         <option value="large-v3">large-v3 (~3.1 ГБ, максимальное качество)</option>
                       </select>
                     </Field>
+                  ) : (cfg.stt?.engine ?? "whisper") === "openai" ? (
+                    <Field label="Модель распознавания" hint="Название модели на вашем сервере, например whisper-1">
+                      <input
+                        type="text"
+                        defaultValue={cfg.stt?.openai?.model ?? "whisper-1"}
+                        onBlur={(e) =>
+                          handleSaveConfigKey("stt.openai", "model", e.target.value.trim() || "whisper-1")
+                        }
+                        placeholder="whisper-1"
+                        className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
+                      />
+                    </Field>
                   ) : (
                     <Field label="Размер модели Vosk">
                       <select
@@ -1023,6 +1036,50 @@ export default function SettingsTab() {
                     </Field>
                   )}
                 </div>
+
+                {(cfg.stt?.engine ?? "whisper") === "openai" && (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <Field
+                      label="URL OpenAI-совместимого STT-сервера"
+                      hint="Эндпоинт распознавания вида http://host:порт/v1"
+                    >
+                      <input
+                        type="text"
+                        defaultValue={cfg.stt?.openai?.base_url ?? "http://127.0.0.1:8081/v1"}
+                        onBlur={(e) => {
+                          const val = e.target.value.trim().replace(/\/+$/, "");
+                          handleSaveConfigKey("stt.openai", "base_url", val || "http://127.0.0.1:8081/v1");
+                        }}
+                        placeholder="http://127.0.0.1:8081/v1"
+                        className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
+                      />
+                    </Field>
+                    <Field label="API Key" hint="Оставьте пустым, если сервер не требует авторизации">
+                      <input
+                        type="password"
+                        defaultValue={cfg.stt?.openai?.api_key ? "••••••••" : ""}
+                        onBlur={(e) => {
+                          const val = e.target.value.trim();
+                          if (val.includes("•") || val.includes("***")) return;
+                          handleSaveConfigKey("stt.openai", "api_key", val || null);
+                        }}
+                        placeholder={cfg.stt?.openai?.api_key ? "••••••••" : "необязательно"}
+                        className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
+                      />
+                    </Field>
+                    <Field label="Язык распознавания" hint="Код языка ISO-639-1, например ru или en">
+                      <input
+                        type="text"
+                        defaultValue={cfg.stt?.openai?.language ?? "ru"}
+                        onBlur={(e) =>
+                          handleSaveConfigKey("stt.openai", "language", e.target.value.trim() || "ru")
+                        }
+                        placeholder="ru"
+                        className="rounded-lg border border-border bg-surface px-3 py-1.5 text-sm text-text focus:outline-none focus:border-accent"
+                      />
+                    </Field>
+                  </div>
+                )}
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <Field label="Слово активации (Wake Word)">

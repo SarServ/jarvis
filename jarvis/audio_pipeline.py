@@ -92,6 +92,23 @@ class AudioPipeline:
             if initial_prompt is not None:
                 whisper_kwargs["initial_prompt"] = initial_prompt
             self.stt = WhisperSTT(**whisper_kwargs)
+        elif engine == "openai":
+            from jarvis.modules.stt_openai import OpenAISTT
+
+            ocfg = stt_cfg.get("openai", {})
+            self.stt = OpenAISTT(
+                base_url=ocfg.get("base_url", "http://127.0.0.1:8081/v1"),
+                api_key=ocfg.get("api_key") or None,
+                model=ocfg.get("model", "whisper-1"),
+                language=ocfg.get("language", "ru"),
+                timeout=ocfg.get("timeout", 60),
+                partial_interval_ms=ocfg.get("partial_interval_ms", 1000),
+                sample_rate=sample_rate,
+                device_name=device_name,
+                use_vad=use_vad,
+                vad_threshold=vad_threshold,
+                silence_threshold=silence_threshold,
+            )
         else:
             try:
                 from jarvis.modules.stt import VoskSTT

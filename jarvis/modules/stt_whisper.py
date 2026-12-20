@@ -10,7 +10,7 @@ try:
     import pyaudio
 except ImportError:
     pyaudio = None  # type: ignore[assignment]
-from typing import Optional, Callable, List
+from typing import Optional, Callable, List, Any
 import logging
 import time
 
@@ -124,29 +124,7 @@ class WhisperSTT(BaseSTT):
                 )
                 model_source = self.model_size  # fallback на HF
 
-        logger.info(f"⏳ Загрузка faster-whisper ({model_source})...")
-        try:
-            from faster_whisper import WhisperModel
-
-            self.model = WhisperModel(
-                model_source,
-                device="cpu",
-                compute_type="int8",  # 8-bit quantisation для скорости
-                cpu_threads=4,
-                num_workers=2,
-                local_files_only=bool(
-                    self.model_path and Path(self.model_path).exists()
-                ),
-            )
-            logger.info(f"✅ faster-whisper ({model_source}) загружена")
-        except ImportError:
-            logger.error(
-                "❌ faster-whisper не установлен. Установи: pip install faster-whisper"
-            )
-            raise
-        except Exception as e:
-            logger.error(f"❌ Ошибка загрузки faster-whisper: {e}")
-            raise
+        self.model = self._load_model(model_source)
 
         # VAD (переиспользуем Silero из vad.py)
         self.vad = None
@@ -159,6 +137,39 @@ class WhisperSTT(BaseSTT):
             except Exception as e:
                 logger.warning(f"⚠️ VAD не загружен: {e}")
                 self.use_vad = False
+
+    def _load_model(self, model_source: str) -> Any:
+        """Загружает модель транскрибации.
+
+        Вынесено из ``__init__`` отдельным методом, чтобы наследники
+        (например удалённый OpenAI-совместимый STT) могли подменить
+        загрузку локальных весов, переиспользуя всю логику записи
+        с микрофона и VAD.
+        """
+        logger.info(f"⏳ Загрузка faster-whisper ({model_source})...")
+        try:
+            from faster_whisper import WhisperModel
+
+            model = WhisperModel(
+                model_source,
+                device="cpu",
+                compute_type="int8",  # 8-bit quantisation для скорости
+                cpu_threads=4,
+                num_workers=2,
+                local_files_only=bool(
+                    self.model_path and Path(self.model_path).exists()
+                ),
+            )
+            logger.info(f"✅ faster-whisper ({model_source}) загружена")
+            return model
+        except ImportError:
+            logger.error(
+                "❌ faster-whisper не установлен. Установи: pip install faster-whisper"
+            )
+            raise
+        except Exception as e:
+            logger.error(f"❌ Ошибка загрузки faster-whisper: {e}")
+            raise
 
     def recognize_from_mic(
         self,

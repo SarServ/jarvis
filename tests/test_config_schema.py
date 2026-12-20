@@ -28,6 +28,15 @@ class TestSTTConfig:
         c = STTConfig(engine="whisper")
         assert c.engine == "whisper"
 
+    def test_engine_valid_openai(self):
+        c = STTConfig(engine="openai")
+        assert c.engine == "openai"
+        assert c.openai.base_url == "http://127.0.0.1:8081/v1"
+        assert c.openai.model == "whisper-1"
+        assert c.openai.language == "ru"
+        assert c.openai.api_key is None
+        assert c.openai.timeout == 60
+
     def test_engine_invalid_raises(self):
         """Бессмысленное значение engine → внятная ошибка."""
         with pytest.raises(ValidationError) as exc:

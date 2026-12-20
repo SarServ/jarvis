@@ -101,7 +101,7 @@ def select_provider_interactive(config: dict) -> Tuple[str, dict]:
     print("╔" + "═" * 56 + "╗")
     print("║            🤖  НАСТРОЙКА LLM               ║")
     print("╠" + "═" * 56 + "╣")
-    print("║  1. 🌐 OpenAI (нативный API)                ║")
+    print("║  1. 🌐 OpenAI-совместимый сервер (свой URL) ║")
     print("║  2. 🎯 Anthropic Claude (прямой API)        ║")
     print("║  3. 💻 Ollama (локально)                    ║")
     print("║  4. 🔄 OpenRouter (агрегатор OpenAI-совм.)  ║")
@@ -116,27 +116,42 @@ def select_provider_interactive(config: dict) -> Tuple[str, dict]:
             sys.exit(0)
 
         if choice == "1":
-            print("\n  ── OpenAI ──")
-            api_key = _input_str(
-                "  Введи API ключ OpenAI", os.getenv("OPENAI_API_KEY", "")
-            )
-            if not api_key:
-                print("  ❌ API ключ обязателен")
-                continue
+            print("\n  ── OpenAI-совместимый сервер ──")
             base_url = (
-                input("  Введи base URL (Enter для api.openai.com): ").strip() or None
+                input("  Введи base URL (Enter для api.openai.com): ")
+                .strip()
+                .rstrip("/")
             )
+            using_default = not base_url
+            api_key = _input_str("  Введи API ключ", os.getenv("OPENAI_API_KEY", ""))
+            if not api_key and using_default:
+                print("  ❌ Для api.openai.com API ключ обязателен")
+                continue
 
-            openai_models = [
-                "gpt-4o-mini",
-                "gpt-4o",
-                "gpt-4-turbo",
-                "gpt-3.5-turbo",
-            ]
-            model = _pick_model(openai_models, "  👉 Выбери модель OpenAI")
+            if using_default:
+                # Публичный api.openai.com: список моделей нестабилен, берём
+                # проверенный набор.
+                openai_models = [
+                    "gpt-4o-mini",
+                    "gpt-4o",
+                    "gpt-4-turbo",
+                    "gpt-3.5-turbo",
+                ]
+                model = _pick_model(openai_models, "  👉 Выбери модель OpenAI")
+            else:
+                print(f"  🔍 Запрашиваю модели у {base_url}...")
+                models = _fetch_openai_models(base_url, api_key)
+                if models:
+                    print(f"  ✅ Сервер вернул моделей: {len(models)}")
+                    model = _pick_model(models, "  👉 Выбери модель")
+                else:
+                    print("  ⚠️  Список моделей не получен — введи вручную")
+                    model = (
+                        input("  ✏️  Введи название модели: ").strip() or "gpt-4o-mini"
+                    )
 
             override = {
-                "api_key": api_key,
+                "api_key": api_key or None,
                 "model": model,
                 "temperature": 0.7,
                 "max_tokens": 1024,
@@ -144,7 +159,7 @@ def select_provider_interactive(config: dict) -> Tuple[str, dict]:
             }
             if base_url:
                 override["base_url"] = base_url
-            print(f"\n  ✅ Настроено: OpenAI ({model})")
+            print(f"\n  ✅ Настроено: OpenAI-совместимый ({model})")
             return ("openai", override)
 
         elif choice == "2":
