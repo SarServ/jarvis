@@ -76,23 +76,11 @@ def detect_distro() -> Optional[str]:
 
 
 def _detect_de_from_env() -> Optional[str]:
-    """Шаг 1: XDG_CURRENT_DESKTOP / DESKTOP_SESSION / *_INSTANCE_SIGNATURE."""
+    """Шаг 1: XDG_CURRENT_DESKTOP / DESKTOP_SESSION (только KDE Plasma)."""
     desktop = os.environ.get("XDG_CURRENT_DESKTOP", "").lower()
     session = os.environ.get("DESKTOP_SESSION", "").lower()
-    if (
-        "hyprland" in desktop
-        or "hyprland" in session
-        or os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
-    ):
-        return "hyprland"
-    if "kde" in desktop or "plasma" in desktop:
+    if "kde" in desktop or "plasma" in desktop or "plasma" in session:
         return "kde"
-    if "gnome" in desktop:
-        return "gnome"
-    if "i3" in session or "i3" in desktop or os.environ.get("I3SOCK"):
-        return "i3"
-    if "sway" in session or "sway" in desktop or os.environ.get("SWAYSOCK"):
-        return "sway"
     return None
 
 
@@ -119,9 +107,8 @@ def _detect_de_from_session() -> Optional[str]:
         k, _, v = line.partition("=")
         if k.strip().lower() == "desktopname":
             name = v.strip().lower()
-            for de in ("i3", "sway", "hyprland", "kde", "plasma", "gnome"):
-                if de in name:
-                    return "kde" if de == "plasma" else de
+            if "kde" in name or "plasma" in name:
+                return "kde"
     return None
 
 
@@ -146,28 +133,8 @@ def _detect_de_from_process_list(
         processes = [p.lower() for p in processes]
 
     lines = "\n".join(processes)
-    # Order matters: more specific markers first.
-    if "hyprland" in lines:
-        return "hyprland"
     if "plasmashell" in lines or "startplasma" in lines or "kwin" in lines:
         return "kde"
-    if "gnome-shell" in lines:
-        return "gnome"
-    if "windowserver" in lines:
-        return "macos"
-    # i3 / sway: оба содержат подстроку "i3" в имени бинаря (sway тоже
-    # запускает swaybar/swayidle). Проверяем sway первым — sway-сервер
-    # называется "sway".
-    if any("sway" in p for p in processes):
-        return "sway"
-    if any(
-        ("i3" in p)
-        and ("i3status" not in p)
-        and ("i3blocks" not in p)
-        and ("i3bar" not in p)
-        for p in processes
-    ):
-        return "i3"
     return None
 
 
@@ -181,17 +148,14 @@ def detect_de(actual_processes: Optional[list[str]] = None) -> str:
             пропускаются, чтобы не зависеть от окружения теста).
 
     Returns:
-        'hyprland', 'kde', 'gnome', 'i3', 'sway', 'macos', или 'unknown'.
+        'kde' или 'unknown'.
     """
     # Test mode — только process-list, без зависимости от env.
     if actual_processes is not None:
         result = _detect_de_from_process_list(actual_processes)
         return result or "unknown"
 
-    os_type = detect_os()
-    if os_type == "macos":
-        return "macos"
-    if os_type != "linux":
+    if detect_os() != "linux":
         return "unknown"
 
     # P7: fallback chain env → loginctl → ps. Каждый шаг graceful'но
@@ -214,7 +178,10 @@ def detect_de(actual_processes: Optional[list[str]] = None) -> str:
 
 def get_adapter_class(de: str):
     """
-    Возвращает класс адаптера для данного DE
+    Возвращает класс адаптера для данного DE.
+
+    JARVIS поддерживает только KDE Plasma (KWin). Для любого другого DE
+    возвращается базовый адаптер-заглушка.
 
     Args:
         de: Название DE/WM
@@ -222,98 +189,76 @@ def get_adapter_class(de: str):
     Returns:
         Класс адаптера
     """
-    if de == "hyprland":
-        from ..adapters.hyprland import HyprlandAdapter
-
-        return HyprlandAdapter
-    elif de == "kde":
+    if de == "kde":
         from ..adapters.kde import KDEAdapter
 
         return KDEAdapter
-    elif de == "gnome":
-        from ..adapters.gnome import GNOMEAdapter
 
-        return GNOMEAdapter
-    elif de == "i3":
-        from ..adapters.i3 import I3Adapter
+    logger.warning(f"⚠️ Неизвестный DE: {de}, используем базовый адаптер")
+    from ..adapters.base import BaseAdapter
 
-        return I3Adapter
-    elif de == "sway":
-        from ..adapters.sway import SwayAdapter
+    class FallbackAdapter(BaseAdapter):
+        def workspace_switch(self, n):
+            return f"echo 'Workspace {n} not supported'"
 
-        return SwayAdapter
-    elif de == "macos":
-        from ..adapters.macos import MacOSAdapter
+        def workspace_next(self):
+            return "echo 'Not supported'"
 
-        return MacOSAdapter
-    else:
-        # Fallback - используем базовый адаптер с заглушками
-        logger.warning(f"⚠️ Неизвестный DE: {de}, используем базовый адаптер")
-        from ..adapters.base import BaseAdapter
+        def workspace_prev(self):
+            return "echo 'Not supported'"
 
-        # Создаём минимальный рабочий адаптер
-        class FallbackAdapter(BaseAdapter):
-            def workspace_switch(self, n):
-                return f"echo 'Workspace {n} not supported'"
+        def window_close(self):
+            return "echo 'Not supported'"
 
-            def workspace_next(self):
-                return "echo 'Not supported'"
+        def window_fullscreen(self):
+            return "echo 'Not supported'"
 
-            def workspace_prev(self):
-                return "echo 'Not supported'"
+        def window_minimize(self):
+            return "echo 'Not supported'"
 
-            def window_close(self):
-                return "echo 'Not supported'"
+        def window_maximize(self):
+            return "echo 'Not supported'"
 
-            def window_fullscreen(self):
-                return "echo 'Not supported'"
+        def window_floating(self):
+            return "echo 'Not supported'"
 
-            def window_minimize(self):
-                return "echo 'Not supported'"
+        def window_next(self):
+            return "echo 'Not supported'"
 
-            def window_maximize(self):
-                return "echo 'Not supported'"
+        def window_prev(self):
+            return "echo 'Not supported'"
 
-            def window_floating(self):
-                return "echo 'Not supported'"
+        def screenshot_screen(self):
+            return "spectacle -f -b -n"
 
-            def window_next(self):
-                return "echo 'Not supported'"
+        def screenshot_area(self):
+            return "spectacle -r -b -n"
 
-            def window_prev(self):
-                return "echo 'Not supported'"
+        def screenshot_window(self):
+            return "spectacle -a -b -n"
 
-            def screenshot_screen(self):
-                return "scrot"
+        def volume_up(self, amount=5):
+            return f"pactl set-sink-volume @DEFAULT_SINK@ +{amount}%"
 
-            def screenshot_area(self):
-                return "scrot -s"
+        def volume_down(self, amount=5):
+            return f"pactl set-sink-volume @DEFAULT_SINK@ -{amount}%"
 
-            def screenshot_window(self):
-                return "scrot -u"
+        def volume_mute(self):
+            return "pactl set-sink-mute @DEFAULT_SINK@ toggle"
 
-            def volume_up(self, amount=5):
-                return f"amixer set Master {amount}%+"
+        def volume_unmute(self):
+            return "pactl set-sink-mute @DEFAULT_SINK@ 0"
 
-            def volume_down(self, amount=5):
-                return f"amixer set Master {amount}%-"
+        def lock_screen(self):
+            return "loginctl lock-session"
 
-            def volume_mute(self):
-                return "amixer set Master toggle"
+        def system_reboot(self):
+            return "systemctl reboot"
 
-            def volume_unmute(self):
-                return "amixer set Master unmute"
+        def system_shutdown(self):
+            return "systemctl poweroff"
 
-            def lock_screen(self):
-                return "xdg-screensaver lock"
-
-            def system_reboot(self):
-                return "systemctl reboot"
-
-            def system_shutdown(self):
-                return "systemctl poweroff"
-
-        return FallbackAdapter
+    return FallbackAdapter
 
 
 class PlatformAdapter:

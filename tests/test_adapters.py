@@ -1,30 +1,19 @@
-"""
-Тесты для платформенных адаптеров (jarvis/adapters/).
+"""Interface tests for platform adapters (KDE Plasma only).
+
+JARVIS supports KDE Plasma (KWin) exclusively; every other DE falls back to
+the base adapter stubs. These tests pin the adapter contract.
 """
 
+from __future__ import annotations
+
+import importlib
 import inspect
-from datetime import datetime
 
 import pytest
-from jarvis.adapters.base import BaseAdapter
 
-ALL_ADAPTERS = ["hyprland", "kde", "gnome", "i3", "sway", "macos"]
+ADAPTERS = ["kde"]
 
-
-def _get_adapter(name: str) -> BaseAdapter:
-    import importlib
-
-    mod = importlib.import_module(f"jarvis.adapters.{name}")
-    cls_name = {
-        "hyprland": "HyprlandAdapter",
-        "kde": "KDEAdapter",
-        "gnome": "GNOMEAdapter",
-        "i3": "I3Adapter",
-        "sway": "SwayAdapter",
-        "macos": "MacOSAdapter",
-    }[name]
-    return getattr(mod, cls_name)()
-
+_CLASSES = {"kde": "KDEAdapter"}
 
 MANDATORY_METHODS = [
     "workspace_switch",
@@ -58,220 +47,100 @@ INHERITED_METHODS = [
 ]
 
 
+def _get_adapter(name: str):
+    module = importlib.import_module(f"jarvis.adapters.{name}")
+    return getattr(module, _CLASSES[name])()
+
+
+def _call(adapter, method: str):
+    """Вызывает метод, выводя аргументы из сигнатуры (int -> 1, иначе 'test')."""
+    func = getattr(adapter, method)
+    args = []
+    for param in inspect.signature(func).parameters.values():
+        if param.default is not inspect.Parameter.empty:
+            continue
+        args.append(1 if param.annotation is int else "test")
+    return func(*args)
+
+
 class TestAdapterInterface:
-    @pytest.mark.parametrize("adapter_name", ALL_ADAPTERS)
+    @pytest.mark.parametrize("adapter_name", ADAPTERS)
     @pytest.mark.parametrize("method", MANDATORY_METHODS)
     def test_mandatory_method_exists(self, adapter_name, method):
         adapter = _get_adapter(adapter_name)
-        assert hasattr(adapter, method), f"{adapter_name} missing {method}"
-        assert callable(getattr(adapter, method)), (
-            f"{adapter_name}.{method} not callable"
-        )
+        assert hasattr(adapter, method)
+        assert callable(getattr(adapter, method))
 
-    @pytest.mark.parametrize("adapter_name", ALL_ADAPTERS)
+    @pytest.mark.parametrize("adapter_name", ADAPTERS)
     @pytest.mark.parametrize("method", MANDATORY_METHODS)
-    def test_mandatory_method_returns_string(self, adapter_name, method):
-        adapter = _get_adapter(adapter_name)
-        impl = getattr(adapter, method)
-        sig = inspect.signature(impl)
-        params = list(sig.parameters.values())
-        args = {}
-        for p in params:  # bound method — self уже привязан
-            if p.default is inspect.Parameter.empty:
-                args[p.name] = 1 if p.annotation is int else "test"
-            else:
-                args[p.name] = p.default
-        result = impl(**args)
-        assert isinstance(result, str), f"{adapter_name}.{method} should return str"
+    def test_mandatory_method_returns_str(self, adapter_name, method):
+        assert isinstance(_call(_get_adapter(adapter_name), method), str)
 
-    @pytest.mark.parametrize("adapter_name", ALL_ADAPTERS)
+    @pytest.mark.parametrize("adapter_name", ADAPTERS)
     @pytest.mark.parametrize("method", INHERITED_METHODS)
     def test_inherited_method_exists(self, adapter_name, method):
         adapter = _get_adapter(adapter_name)
-        assert hasattr(adapter, method), f"{adapter_name} missing {method}"
+        assert hasattr(adapter, method)
+        assert callable(getattr(adapter, method))
 
-    @pytest.mark.parametrize("adapter_name", ALL_ADAPTERS)
+    @pytest.mark.parametrize("adapter_name", ADAPTERS)
     @pytest.mark.parametrize("method", INHERITED_METHODS)
-    def test_inherited_method_returns_string(self, adapter_name, method):
-        adapter = _get_adapter(adapter_name)
-        impl = getattr(adapter, method)
-        sig = inspect.signature(impl)
-        params = list(sig.parameters.values())
-        args = {}
-        for p in params:  # bound method — self уже привязан
-            if p.default is inspect.Parameter.empty:
-                args[p.name] = "test" if p.annotation is str else 1
-            else:
-                args[p.name] = p.default
-        result = impl(**args)
-        assert isinstance(result, str)
+    def test_inherited_method_returns_str(self, adapter_name, method):
+        assert isinstance(_call(_get_adapter(adapter_name), method), str)
 
-    @pytest.mark.parametrize("adapter_name", ALL_ADAPTERS)
+    @pytest.mark.parametrize("adapter_name", ADAPTERS)
     def test_adapter_has_name(self, adapter_name):
-        adapter = _get_adapter(adapter_name)
-        assert hasattr(adapter, "name")
-        assert isinstance(adapter.name, str)
-        assert adapter.name == adapter_name
+        assert _get_adapter(adapter_name).name == adapter_name
 
 
-class TestNewMethods:
-    @pytest.mark.parametrize("adapter_name", ALL_ADAPTERS)
-    def test_notify_format(self, adapter_name):
-        adapter = _get_adapter(adapter_name)
-        result = adapter.notify("Заголовок", "Текст")
-        assert isinstance(result, str)
-        assert len(result) > 0
-        if adapter_name == "macos":
-            assert "osascript" in result
-        else:
-            assert "notify-send" in result
+class TestKDECommands:
+    def test_notify_uses_notify_send(self):
+        assert "notify-send" in _get_adapter("kde").notify("Hello", "World")
 
-    @pytest.mark.parametrize("adapter_name", ALL_ADAPTERS)
-    def test_input_text_format(self, adapter_name):
-        adapter = _get_adapter(adapter_name)
-        result = adapter.input_text("Привет мир")
-        assert isinstance(result, str)
-        assert len(result) > 0
+    def test_input_text_uses_ydotool_or_xdotool(self):
+        res = _get_adapter("kde").input_text("hello")
+        assert ("ydotool" in res) or ("xdotool" in res)
 
-    @pytest.mark.parametrize("adapter_name", ALL_ADAPTERS)
-    def test_system_reboot(self, adapter_name):
-        adapter = _get_adapter(adapter_name)
-        result = adapter.system_reboot()
-        assert isinstance(result, str)
-        assert len(result) > 0
-        if adapter_name != "macos":
-            assert "reboot" in result.lower() or "restart" in result.lower()
-        else:
-            assert "restart" in result.lower()
+    def test_system_reboot(self):
+        assert _get_adapter("kde").system_reboot() in ("reboot", "restart")
 
-    @pytest.mark.parametrize("adapter_name", ALL_ADAPTERS)
-    def test_screenshot_path_is_resolved_per_call(self, adapter_name):
-        """Каждый вызов screenshot_screen должен возвращать строку без shell
-        substitutions ($(date), ~) — иначе shell=False создаст файл с
-        литералом '$(date...)' в имени, и screenshot не сохранится."""
+    def test_system_shutdown(self):
+        assert _get_adapter("kde").system_shutdown() in ("poweroff", "shutdown")
+
+    def test_screenshot_path_is_resolved_per_call(self):
+        import datetime
         import re
 
-        adapter = _get_adapter(adapter_name)
-        result = adapter.screenshot_screen()
-        # Команды могут вернуть "" если внешний инструмент отсутствует
-        # (sway/slurp на macOS) — это допустимо.
-        if not result:
-            return
-        assert "$(date" not in result, (
-            f"{adapter_name} leaks $(date) — shell=False won't expand it"
-        )
-        assert not re.search(r"(^|\s)~/", result), (
-            f"{adapter_name} leaks ~ — shell=False won't expand it"
-        )
-        # И сам timestamp должен присутствовать в имени файла, если адаптер
-        # пишет в файл (некоторые, как hyprland's grimblast и kde's spectacle,
-        # сами генерируют имя и timestamp в команде не нужен).
+        res = _get_adapter("kde").screenshot_screen()
+        # Никаких shell-подстановок и литеральных "~/" — путь решается на месте.
+        assert "$(date" not in res
+        assert not re.search(r"(^|\s)~/", res)
         if any(
-            tool in result
+            tool in res
             for tool in ("scrot", "grim ", "gnome-screenshot", "screencapture")
         ):
-            today = datetime.now().strftime("%Y%m%d")
-            assert today in result, (
-                f"{adapter_name} screenshot path missing today's date"
-            )
-
-    @pytest.mark.parametrize("adapter_name", ALL_ADAPTERS)
-    def test_system_shutdown(self, adapter_name):
-        adapter = _get_adapter(adapter_name)
-        result = adapter.system_shutdown()
-        assert isinstance(result, str)
-        assert len(result) > 0
-        if adapter_name != "macos":
-            assert "poweroff" in result.lower() or "shutdown" in result.lower()
-        else:
-            assert "shut" in result.lower()
+            assert datetime.datetime.now().strftime("%Y%m%d") in res
 
 
-class TestMacOSSpecificCommands:
-    def test_macos_screenshot_screen_no_clipboard_flag(self):
-        adapter = _get_adapter("macos")
-        res = adapter.screenshot_screen()
-        assert "screencapture" in res
-        assert "-c" not in res.split()
-
-    def test_macos_lock_screen_pmset(self):
-        adapter = _get_adapter("macos")
-        res = adapter.lock_screen()
-        assert res == "pmset displaysleepnow"
-
-
-class TestWave4AdaptersRegression:
-    def test_kde_qdbus_fallback(self, monkeypatch):
-        import shutil
-        from jarvis.adapters.kde import KDEAdapter
-
-        # Case 1: qdbus exists
+class TestKDERegression:
+    @pytest.mark.parametrize(
+        "which_map,expected_prefix",
+        [
+            ({"qdbus": "/usr/bin/qdbus"}, "qdbus "),
+            ({"qdbus6": "/usr/bin/qdbus6"}, "qdbus6 "),
+            ({"qdbus-qt6": "/usr/bin/qdbus-qt6"}, "qdbus-qt6 "),
+            ({}, "qdbus "),
+        ],
+    )
+    def test_kde_qdbus_fallback(self, monkeypatch, which_map, expected_prefix):
         monkeypatch.setattr(
-            shutil,
-            "which",
-            lambda cmd: "/usr/bin/qdbus" if cmd == "qdbus" else None,
+            "jarvis.adapters.kde.shutil.which",
+            lambda cmd: which_map.get(cmd),
         )
-        adapter = KDEAdapter()
-        assert adapter.workspace_switch(2).startswith("qdbus ")
+        res = _get_adapter("kde").workspace_switch(2)
+        assert res.startswith(expected_prefix)
 
-        # Case 2: only qdbus6 exists
-        monkeypatch.setattr(
-            shutil,
-            "which",
-            lambda cmd: "/usr/bin/qdbus6" if cmd == "qdbus6" else None,
-        )
-        adapter = KDEAdapter()
-        assert adapter.workspace_switch(2).startswith("qdbus6 ")
-
-        # Case 3: only qdbus-qt6 exists
-        monkeypatch.setattr(
-            shutil,
-            "which",
-            lambda cmd: "/usr/bin/qdbus-qt6" if cmd == "qdbus-qt6" else None,
-        )
-        adapter = KDEAdapter()
-        assert adapter.workspace_switch(2).startswith("qdbus-qt6 ")
-
-        # Case 4: none exists -> defaults to qdbus
-        monkeypatch.setattr(shutil, "which", lambda cmd: None)
-        adapter = KDEAdapter()
-        assert adapter.workspace_switch(2).startswith("qdbus ")
-
-    def test_hyprland_screenshot_grimblast_and_grim_fallback(self, monkeypatch):
-        import shutil
-        from jarvis.adapters.hyprland import HyprlandAdapter
-
-        # Case 1: grimblast exists
-        monkeypatch.setattr(
-            shutil,
-            "which",
-            lambda cmd: "/usr/bin/grimblast" if cmd == "grimblast" else None,
-        )
-        adapter = HyprlandAdapter()
-        assert adapter.screenshot_screen() == "grimblast copy screen"
-        assert adapter.screenshot_area() == "grimblast copy area"
-        assert adapter.screenshot_window() == "grimblast copy active"
-
-        # Case 2: grimblast missing, grim available
-        monkeypatch.setattr(
-            shutil,
-            "which",
-            lambda cmd: "/usr/bin/grim" if cmd == "grim" else None,
-        )
-        adapter = HyprlandAdapter()
-        screen_cmd = adapter.screenshot_screen()
-        assert screen_cmd.startswith("grim ")
-        assert "grimblast" not in screen_cmd
-
-    def test_window_floating_kde_and_gnome_no_false_echo(self):
-        from jarvis.adapters.kde import KDEAdapter
-        from jarvis.adapters.gnome import GNOMEAdapter
-
-        kde = KDEAdapter()
-        gnome = GNOMEAdapter()
-
-        # Must not return echo with exit code 0
-        assert "echo" not in kde.window_floating()
-        assert "echo" not in gnome.window_floating()
-        assert kde.window_floating() == "false"
-        assert gnome.window_floating() == "false"
+    def test_window_floating_kde_no_false_echo(self):
+        res = _get_adapter("kde").window_floating()
+        assert "echo" not in res
+        assert res == "false"

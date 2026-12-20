@@ -249,7 +249,7 @@ class TestFakeAdapter:
     def test_input_text_inherited(self):
         adapter = FakeAdapter()
         result = adapter.input_text("Hello")
-        assert "wtype" in result or "xdotool" in result
+        assert "ydotool" in result or "xdotool" in result
 
     def test_system_reboot_inherited(self):
         adapter = FakeAdapter()

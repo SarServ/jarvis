@@ -46,7 +46,7 @@ _ALLOWED = frozenset(
         "DBUS_SESSION_BUS_ADDRESS",
         "PULSE_SERVER",
         "PIPEWIRE_RUNTIME_DIR",
-        # macOS keychain / Aqua need these for `osascript`, `pmset`, etc.
+        # TMPDIR/SHELL нужны для временных файлов и запуска subprocess
         "TMPDIR",
         "SHELL",
     }

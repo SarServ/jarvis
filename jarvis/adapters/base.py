@@ -111,7 +111,7 @@ class BaseAdapter(ABC):
     def system_reboot(self) -> str:
         """Reboot system"""
         # reboot работает на всех Linux-дистрибутивах (systemd/OpenRC/runit)
-        # через polkit; на macOS используется osascript в адаптере
+        # через polkit
         return "reboot"
 
     def system_shutdown(self) -> str:
@@ -133,14 +133,13 @@ class BaseAdapter(ABC):
     def input_text(self, text: str) -> str:
         """
         Вводит текст в активное поле (диктовка).
-        Wayland -> wtype, X11 -> xdotool (по сессии, а не fallback-цепочкой:
-        CommandExecutor._run исполняет argv через shlex — операторы || и
-        2>/dev/null там не работают и ушли бы аргументами в wtype).
-        macOS переопределяет через osascript.
+        Wayland (KDE Plasma) -> ydotool, X11 -> xdotool (по сессии, а не
+        fallback-цепочкой: CommandExecutor._run исполняет argv через shlex —
+        операторы || и 2>/dev/null там не работают).
         """
         escaped = text.replace("'", "'\\''")
         if os.environ.get("WAYLAND_DISPLAY"):
-            return f"wtype '{escaped}'"
+            return f"ydotool type '{escaped}'"
         return f"xdotool type '{escaped}'"
 
     # Applications

@@ -26,7 +26,7 @@ def _type_text(text: str) -> bool:
         return True
 
     if os.environ.get("WAYLAND_DISPLAY"):
-        # Wayland: ydotool (wtype ненадёжен на KWin-Wayland)
+        # Wayland (KDE Plasma): ydotool
         try:
             res = subprocess.run(
                 ["ydotool", "type", text], timeout=30, env=sanitized_env()

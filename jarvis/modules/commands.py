@@ -16,7 +16,6 @@ import logging
 import re
 import shlex
 import subprocess
-import sys
 import threading
 import urllib.parse
 from typing import Callable, Optional, Protocol, Tuple
@@ -131,14 +130,12 @@ class CommandExecutor:
             except Exception as grab_err:
                 logger.debug("ImageGrab.grab fallback to CLI: %s", grab_err)
 
-            # 2. If ImageGrab fails, use CLI tool (screencapture / grim / scrot / import)
+            # 2. If ImageGrab fails, use CLI tool (spectacle / scrot / import)
             if img is None:
                 tmp_png = tempfile.NamedTemporaryFile(suffix=".png", delete=False).name
                 cmd = None
-                if sys.platform == "darwin":
-                    cmd = ["screencapture", "-x", tmp_png]
-                elif shutil.which("grim"):
-                    cmd = ["grim", tmp_png]
+                if shutil.which("spectacle"):
+                    cmd = ["spectacle", "-b", "-n", "-o", tmp_png]
                 elif shutil.which("scrot"):
                     cmd = ["scrot", tmp_png]
                 elif shutil.which("import"):
@@ -206,7 +203,7 @@ class CommandExecutor:
             return {}
 
     def _add_platform_commands(self):
-        """Добавляет платформозависимые команды (Hyprland/KDE/…)."""
+        """Добавляет платформозависимые команды (KDE Plasma)."""
         pc = {}
         if "commands" not in self.commands:
             self.commands["commands"] = {}
@@ -664,7 +661,7 @@ class CommandExecutor:
 
     def _web_search(self, query: str):
         encoded = urllib.parse.quote_plus(query)
-        opener = "open" if sys.platform == "darwin" else "xdg-open"
+        opener = "xdg-open"
         self._run(f"{opener} 'https://www.google.com/search?q={encoded}'")
 
     # ── Voice command markers ─────────────────────────────────

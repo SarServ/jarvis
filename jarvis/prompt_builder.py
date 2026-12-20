@@ -81,7 +81,7 @@ def compose_system_prompt(
         tools_prompt: Optional override for the tools-section. If None and
             agent_enabled=True, returns just base_prompt (caller is
             expected to have configured llm.system_prompt_tools separately).
-        platform_str: e.g. "linux/arch (Hyprland)" — substituted for
+        platform_str: e.g. "linux/arch (KDE Plasma)" — substituted for
             ``{platform}`` if present in base_prompt.
         enforce_russian: When True, ensures that strict Russian language rule
             (``RUSSIAN_LANGUAGE_RULE``) is present in the prompt to prevent

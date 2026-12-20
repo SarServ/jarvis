@@ -1,7 +1,6 @@
 """Тесты для 8 дефектов безопасности и надежности по отчету аудита (Wave 6)."""
 
 import stat
-import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -353,7 +352,7 @@ class TestCompatMaj1TtsAndCommands:
         cmds = _player_commands("test.wav")
         assert ["afplay", "test.wav"] in cmds
 
-    def test_commands_web_search_darwin_vs_linux(self, tmp_path):
+    def test_commands_web_search_uses_xdg_open(self, tmp_path):
         from jarvis.modules.commands import CommandExecutor
 
         cmd_file = tmp_path / "cmd.json"
@@ -362,17 +361,8 @@ class TestCompatMaj1TtsAndCommands:
         app_file.write_text('{"apps": {}}', encoding="utf-8")
         executor = CommandExecutor(commands_file=cmd_file, apps_file=app_file)
         with patch.object(executor, "_run") as mock_run:
-            with patch.object(sys, "platform", "darwin"):
-                executor._web_search("test query")
-                mock_run.assert_called_once()
-                args, _ = mock_run.call_args
-                assert args[0].startswith("open ")
-                assert "test+query" in args[0]
-
-        with patch.object(executor, "_run") as mock_run:
-            with patch.object(sys, "platform", "linux"):
-                executor._web_search("test query")
-                mock_run.assert_called_once()
-                args, _ = mock_run.call_args
-                assert args[0].startswith("xdg-open ")
-                assert "test+query" in args[0]
+            executor._web_search("test query")
+            mock_run.assert_called_once()
+            args, _ = mock_run.call_args
+            assert args[0].startswith("xdg-open ")
+            assert "test+query" in args[0]
