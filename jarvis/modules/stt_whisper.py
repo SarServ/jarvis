@@ -209,13 +209,9 @@ class WhisperSTT(BaseSTT):
                         pass
             return (in_data, pa_continue)
 
-        # Открываем поток — каналы известны заранее (определено в __init__)
-        stream = self.audio.open(
-            format=pyaudio.paInt16,
-            channels=self.mic_channels,
-            rate=self.mic_sample_rate,
-            input=True,
-            input_device_index=self.device_index,
+        # Открываем поток — каналы известны заранее (определено в __init__),
+        # но при отказе устройства автоматически падаем на моно.
+        stream = self.open_input_stream(
             frames_per_buffer=2048,
             stream_callback=audio_callback,
         )

@@ -667,6 +667,11 @@ async fn backend_set_voice_mode(enabled: bool, state: tauri::State<'_, Arc<AppSt
 }
 
 #[tauri::command]
+async fn backend_mic_test(action: String, device_name: Option<String>, state: tauri::State<'_, Arc<AppState>>) -> Result<serde_json::Value, String> {
+  run_bridge(state, serde_json::json!({"command":"mic_test", "action": action, "device_name": device_name}), Duration::from_secs(60)).await
+}
+
+#[tauri::command]
 async fn backend_get_scenarios(state: tauri::State<'_, Arc<AppState>>) -> Result<serde_json::Value, String> {
   run_bridge(state, serde_json::json!({"command":"get_scenarios"}), Duration::from_secs(60)).await
 }
@@ -879,6 +884,7 @@ pub fn run() {
       backend_set_continuous,
       backend_get_voice_mode,
       backend_set_voice_mode,
+      backend_mic_test,
       backend_get_scenarios,
       backend_save_scenario,
       backend_delete_scenario,

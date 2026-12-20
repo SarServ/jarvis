@@ -65,15 +65,42 @@ class BaseSTT:
                 self._default_device_info = None
         return getattr(self, "_default_device_info", None)
 
+    def _first_input_device(self) -> Optional[int]:
+        """Индекс первого входного устройства (страховка, если дефолт не определён)."""
+        try:
+            for i in range(self.audio.get_device_count()):
+                try:
+                    info = self.audio.get_device_info_by_index(i)
+                    if int(info.get("maxInputChannels", 0)) > 0:
+                        return i
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        return None
+
     def _find_device(self) -> Optional[int]:
-        """Находит микрофон по имени (использует self.audio)."""
+        """Находит микрофон по имени (использует self.audio).
+
+        ВАЖНО: всегда возвращаем ЯВНЫЙ индекс. `input_device_index=None`
+        на некоторых ALSA-системах (в т.ч. PipeWire ``default``) приводит к
+        зависанию/падению при чтении из потока — распознавание тогда молча
+        не получает ни одного чанка.
+        """
         if not self.device_name:
             default_device = self._get_default_input_info()
-            if default_device:
+            if default_device and default_device.get("index") is not None:
+                index = int(default_device["index"])
                 logger.info(
-                    f"Используется дефолтный микрофон: {default_device['name']}"
+                    f"Используется дефолтный микрофон: {default_device['name']} (index={index})"
                 )
-            return None
+                return index
+            fallback = self._first_input_device()
+            if fallback is not None:
+                logger.warning(
+                    f"⚠️ Дефолтный микрофон не определён, использую index={fallback}"
+                )
+            return fallback
 
         try:
             device_count = self.audio.get_device_count()
@@ -93,7 +120,48 @@ class BaseSTT:
         logger.warning(
             f"⚠️ Микрофон '{self.device_name}' не найден, используется дефолтный"
         )
-        return None
+        default_device = self._get_default_input_info()
+        if default_device and default_device.get("index") is not None:
+            return int(default_device["index"])
+        return self._first_input_device()
+
+    def open_input_stream(
+        self, frames_per_buffer: int = 2048, stream_callback: Any = None
+    ):
+        """Открывает входной поток PyAudio с fallback по числу каналов.
+
+        Часть ALSA-устройств (например, ``default`` с ``maxInputChannels=128``)
+        принимает только моно: открытие с 2 каналами падает с
+        «Invalid number of channels». Пробуем заявленное число каналов, затем 1.
+        """
+        attempts: list[int] = []
+        for ch in (self.mic_channels, 1):
+            if ch not in attempts:
+                attempts.append(ch)
+
+        last_err: Optional[Exception] = None
+        for ch in attempts:
+            try:
+                stream = self.audio.open(
+                    format=pyaudio.paInt16,
+                    channels=ch,
+                    rate=self.mic_sample_rate,
+                    input=True,
+                    input_device_index=self.device_index,
+                    frames_per_buffer=frames_per_buffer,
+                    stream_callback=stream_callback,
+                )
+                if ch != self.mic_channels:
+                    logger.info(
+                        f"🎤 Каналы понижены до {ch} (устройство не приняло {self.mic_channels})"
+                    )
+                    self.mic_channels = ch
+                return stream
+            except Exception as e:  # noqa: BLE001 — перебираем варианты
+                last_err = e
+                logger.warning(f"⚠️ Не удалось открыть микрофон ({ch} кан.): {e}")
+
+        raise RuntimeError(f"Не удалось открыть микрофон: {last_err}")
 
     def _get_device_sample_rate(self) -> int:
         """Получает частоту дискретизации микрофона."""

@@ -368,8 +368,47 @@ class TestSTTBase:
             {"name": "HDA Intel", "maxInputChannels": 2, "defaultSampleRate": 44100},
         ]
         stt = _DummySTT(_audio_mock(devices), device_name="несуществующий")
-        assert stt.device_index is None
+        # Явный индекс обязателен: input_device_index=None вешает ALSA-поток.
+        assert stt.device_index == 0
         assert stt.mic_sample_rate == 44100
+
+    def test_empty_device_name_uses_explicit_default_index(self):
+        default = {
+            "index": 19,
+            "name": "default",
+            "defaultSampleRate": 44100,
+            "maxInputChannels": 128,
+        }
+        stt = _DummySTT(_audio_mock([], default=default), device_name="")
+        # Явный индекс дефолтного устройства, а не None.
+        assert stt.device_index == 19
+
+    def test_open_input_stream_falls_back_to_mono(self):
+        from unittest.mock import MagicMock
+
+        stt = _DummySTT(_audio_mock([]), device_name="")
+        stt.mic_channels = 2
+        stt.device_index = 19
+
+        def fake_open(**kwargs):
+            if kwargs["channels"] == 2:
+                raise OSError(-9998, "Invalid number of channels")
+            return MagicMock(name="stream")
+
+        stt.audio.open.side_effect = fake_open
+        stream = stt.open_input_stream()
+        assert stream is not None
+        assert stt.mic_channels == 1
+
+    def test_open_input_stream_raises_when_all_fail(self):
+        import pytest
+
+        stt = _DummySTT(_audio_mock([]), device_name="")
+        stt.mic_channels = 1
+        stt.device_index = 19
+        stt.audio.open.side_effect = OSError(-9998, "nope")
+        with pytest.raises(RuntimeError):
+            stt.open_input_stream()
 
     def test_channels_clamped_to_stereo(self):
         default = {

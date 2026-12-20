@@ -1181,3 +1181,98 @@ def test_list_section_models_resolves_key_from_config(tmp_path, monkeypatch):
 
     bad = bridge.handle({"command": "list_section_models", "section": "nope"})
     assert bad["ok"] is False
+
+
+class _FakeMicStream:
+    """Поток PyAudio для теста микрофона: is_active True один раз."""
+
+    def __init__(self):
+        self._checks = 0
+
+    def start_stream(self):
+        return None
+
+    def is_active(self):
+        self._checks += 1
+        return self._checks == 1
+
+    def stop_stream(self):
+        return None
+
+    def close(self):
+        return None
+
+
+class _FakeMicSTT:
+    """BaseSTT-заменитель: без PyAudio, сразу кладёт чанк в очередь."""
+
+    def __init__(self, sample_rate=16000, device_name=None):
+        import numpy as np
+
+        self.sample_rate = sample_rate
+        self.device_name = device_name
+        self.mic_sample_rate = 16000
+        self.mic_channels = 1
+        self._np = np
+
+    def open_input_stream(self, frames_per_buffer=2048, stream_callback=None):
+        if stream_callback is not None:
+            chunk = (self._np.ones(1024, dtype=self._np.int16) * 8000).tobytes()
+            stream_callback(chunk, 1024, None, None)
+        return _FakeMicStream()
+
+    def _stereo_to_mono(self, data, channels):
+        return self._np.frombuffer(data, dtype=self._np.int16)
+
+    def _resample_pcm16(self, data, src, dst):
+        return self._np.frombuffer(data, dtype=self._np.int16)
+
+    def _normalize_volume(self, data):
+        return data, data.astype(self._np.float32) / 32768.0
+
+    def _rms_level(self, data):
+        return 0.5
+
+
+def test_mic_test_start_stop_protocol(monkeypatch):
+    import jarvis.modules.stt_base as stt_base
+
+    monkeypatch.setattr(stt_base, "BaseSTT", _FakeMicSTT)
+    bridge = Bridge()
+    res = bridge.handle({"command": "mic_test", "action": "start"})
+    assert res["ok"] is True
+    assert res["mic_test"] is True
+    res2 = bridge.handle({"command": "mic_test", "action": "stop"})
+    assert res2["ok"] is True
+    assert res2["mic_test"] is False
+
+
+def test_mic_test_loop_emits_audio_level(monkeypatch):
+    bridge = Bridge()
+    events: list[tuple[str, Any]] = []
+    bridge._emit_voice_event = lambda status, payload_data="": events.append(
+        (status, payload_data)
+    )
+    bridge._mic_test_loop(_FakeMicSTT())
+
+    statuses = [e[0] for e in events]
+    assert "mic_test_started" in statuses
+    assert "audio_level" in statuses
+    assert "mic_test_stopped" in statuses
+    level_events = [e for e in events if e[0] == "audio_level"]
+    assert level_events[0][1]["level"] == 0.5
+    assert level_events[0][1]["source"] == "mic_test"
+
+
+def test_mic_test_start_reports_open_failure(monkeypatch):
+    import jarvis.modules.stt_base as stt_base
+
+    class _Boom:
+        def __init__(self, sample_rate=16000, device_name=None):
+            raise OSError(-9998, "no device")
+
+    monkeypatch.setattr(stt_base, "BaseSTT", _Boom)
+    bridge = Bridge()
+    res = bridge.handle({"command": "mic_test", "action": "start"})
+    assert res["ok"] is False
+    assert "Не удалось открыть микрофон" in res["error"]

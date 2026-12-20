@@ -374,6 +374,15 @@ export async function setVoiceMode(enabled: boolean): Promise<boolean> {
   return voiceEnabled;
 }
 
+export async function micTest(action: "start" | "stop", deviceName?: string): Promise<boolean> {
+  const response = await safeInvoke<{ ok: boolean; mic_test?: boolean; error?: string }>("backend_mic_test", {
+    action,
+    deviceName,
+  });
+  await unwrap(response);
+  return Boolean(response.mic_test);
+}
+
 export interface ScenarioAction {
   type: "workspace" | "launch" | "command" | "volume" | "speak" | "delay";
   target?: string | number;

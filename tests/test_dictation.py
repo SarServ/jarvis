@@ -59,6 +59,7 @@ class TestDictationLoop:
 
         mock_pa_inst = MagicMock()
         mock_pa_inst.open.return_value = mock_stream
+        mock_stt.open_input_stream.return_value = mock_stream
 
         with (
             patch("pyaudio.PyAudio", return_value=mock_pa_inst),
@@ -79,6 +80,7 @@ class TestDictationLoop:
 
         mock_pa_inst = MagicMock()
         mock_pa_inst.open.return_value = mock_stream
+        mock_stt.open_input_stream.return_value = mock_stream
 
         with (
             patch("pyaudio.PyAudio", return_value=mock_pa_inst),

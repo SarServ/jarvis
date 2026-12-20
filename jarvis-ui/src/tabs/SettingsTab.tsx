@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
 import {
   Brain,
   Check,
@@ -21,6 +22,7 @@ import {
   listApiModels,
   listSectionModels,
   listMicrophones,
+  micTest,
   setDefaultMicrophone,
   getBackendConfig,
   setBackendConfigValue,
@@ -112,6 +114,8 @@ export default function SettingsTab() {
   const [savedNote, setSavedNote] = useState<string | null>(null);
   const [microphones, setMicrophones] = useState<MicrophoneDevice[]>([]);
   const [selectedMic, setSelectedMic] = useState("");
+  const [micTesting, setMicTesting] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
 
   // Full config state
   const [cfg, setCfg] = useState<BackendConfigTree>({});
@@ -255,6 +259,56 @@ export default function SettingsTab() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [section, cfg.stt?.engine]);
+
+  // Живой уровень микрофона для «Проверить микрофон» (события voice-event).
+  useEffect(() => {
+    const unlisten = listen<
+      string | { status: string; level?: number; source?: string; device?: string; error?: string }
+    >("voice-event", (event) => {
+      let data: { status: string; level?: number; source?: string; device?: string; error?: string };
+      if (typeof event.payload === "string") {
+        try {
+          data = JSON.parse(event.payload);
+        } catch {
+          data = { status: event.payload };
+        }
+      } else {
+        data = event.payload;
+      }
+      if (data.status === "audio_level") {
+        const lvl = typeof data.level === "number" ? data.level : 0;
+        if (!Number.isNaN(lvl)) setMicLevel(Math.max(0, Math.min(1, lvl)));
+      } else if (data.status === "mic_test_started") {
+        setMicTesting(true);
+        setMicLevel(0);
+      } else if (data.status === "mic_test_stopped") {
+        setMicTesting(false);
+        setMicLevel(0);
+      } else if (data.status === "mic_test_error") {
+        setMicTesting(false);
+        setMicLevel(0);
+        showNote(data.error ? `Ошибка микрофона: ${data.error}` : "Ошибка микрофона");
+      }
+    });
+    return () => {
+      void unlisten.then((fn) => fn());
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleToggleMicTest = async () => {
+    try {
+      if (micTesting) {
+        await micTest("stop");
+        setMicTesting(false);
+        setMicLevel(0);
+      } else {
+        await micTest("start", selectedMic || undefined);
+      }
+    } catch (err) {
+      showNote(err instanceof Error ? err.message : "Ошибка проверки микрофона");
+    }
+  };
 
   const showNote = (text: string) => {
     setSavedNote(text);
@@ -1096,6 +1150,40 @@ export default function SettingsTab() {
                     ))}
                   </select>
                 </Field>
+
+                <div className="flex flex-col gap-2 rounded-xl border border-border bg-surface px-4 py-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium text-text">Проверка микрофона</p>
+                      <p className="text-xs text-text-muted">
+                        Скажите что-нибудь — полоса должна реагировать на голос
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleToggleMicTest()}
+                      className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium disabled:opacity-50 ${
+                        micTesting
+                          ? "bg-danger text-white hover:brightness-110"
+                          : "border border-border bg-surface-2 text-text-muted hover:text-text"
+                      }`}
+                    >
+                      <Mic size={12} />
+                      {micTesting ? "Остановить" : "Проверить микрофон"}
+                    </button>
+                  </div>
+                  <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2">
+                    <div
+                      className="h-full rounded-full bg-accent transition-[width] duration-75"
+                      style={{ width: `${Math.round(micLevel * 100)}%` }}
+                    />
+                  </div>
+                  {micTesting && micLevel < 0.02 && (
+                    <p className="text-xs text-text-muted">
+                      Тишина. Проверьте, что выбран правильный микрофон и он не заглушён.
+                    </p>
+                  )}
+                </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                   <Field label="Движок распознавания речи (STT)">

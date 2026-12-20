@@ -111,6 +111,10 @@ class Bridge:
         self._voice_lock = threading.Lock()
         self._voice_thread: Optional[threading.Thread] = None
         self._voice_stop = threading.Event()
+        self._mic_test_lock = threading.Lock()
+        self._mic_test_thread: Optional[threading.Thread] = None
+        self._mic_test_stop = threading.Event()
+        self._mic_test_stt: Any = None
         # Мультиплексирование: длинный «message» выполняется в отдельном
         # потоке, короткие команды обслуживаются reader-циклом сразу.
         self._message_lock = threading.Lock()
@@ -655,6 +659,101 @@ class Bridge:
         except Exception:
             pass
 
+    def _mic_test_start(self, device_name: Optional[str] = None) -> dict[str, Any]:
+        """Лёгкий тест микрофона: открывает поток и шлёт уровень без STT."""
+        with self._mic_test_lock:
+            if self._mic_test_thread is not None and self._mic_test_thread.is_alive():
+                return {"ok": True, "mic_test": True}
+            try:
+                from jarvis.modules.stt_base import BaseSTT
+
+                stt = BaseSTT(sample_rate=16000, device_name=device_name or None)
+            except Exception as e:  # noqa: BLE001 — протокол не должен рваться
+                return {"ok": False, "error": f"Не удалось открыть микрофон: {e}"}
+            self._mic_test_stt = stt
+            self._mic_test_stop = threading.Event()
+            thread = threading.Thread(
+                target=self._mic_test_loop,
+                args=(stt,),
+                name="jarvis-ui-mic-test",
+                daemon=True,
+            )
+            self._mic_test_thread = thread
+            thread.start()
+            return {"ok": True, "mic_test": True}
+
+    def _mic_test_stop_run(self) -> dict[str, Any]:
+        with self._mic_test_lock:
+            self._mic_test_stop.set()
+            thread = self._mic_test_thread
+            self._mic_test_thread = None
+        if thread is not None and thread != threading.current_thread():
+            thread.join(timeout=2.0)
+        self._mic_test_stt = None
+        return {"ok": True, "mic_test": False}
+
+    def _mic_test_loop(self, stt: Any) -> None:
+        import queue
+
+        import pyaudio
+
+        stop = self._mic_test_stop
+        audio_queue: queue.Queue = queue.Queue(maxsize=50)
+
+        def _cb(in_data, frame_count, time_info, status):
+            try:
+                if audio_queue.full():
+                    try:
+                        audio_queue.get_nowait()
+                    except queue.Empty:
+                        pass
+                audio_queue.put_nowait(in_data)
+            except Exception:
+                pass
+            return (in_data, pyaudio.paContinue)
+
+        stream = None
+        last_emit = 0.0
+        try:
+            stream = stt.open_input_stream(frames_per_buffer=2048, stream_callback=_cb)
+            stream.start_stream()
+            self._emit_voice_event(
+                "mic_test_started", {"device": stt.device_name or "default"}
+            )
+            while not stop.is_set() and stream.is_active():
+                try:
+                    data = audio_queue.get(timeout=0.1)
+                except queue.Empty:
+                    continue
+                audio_int16 = stt._stereo_to_mono(data, stt.mic_channels)
+                if stt.mic_sample_rate != stt.sample_rate:
+                    audio_int16 = stt._resample_pcm16(
+                        audio_int16.tobytes(), stt.mic_sample_rate, stt.sample_rate
+                    )
+                _, audio_float32 = stt._normalize_volume(audio_int16)
+                now = time.time()
+                if now - last_emit >= 0.05:
+                    last_emit = now
+                    lvl = max(0.0, min(1.0, stt._rms_level(audio_float32)))
+                    self._emit_voice_event(
+                        "audio_level", {"level": round(lvl, 3), "source": "mic_test"}
+                    )
+        except Exception as e:  # noqa: BLE001
+            logger.error("❌ mic_test: %s", e)
+            self._emit_voice_event("mic_test_error", str(e))
+        finally:
+            if stream is not None:
+                try:
+                    if stream.is_active():
+                        stream.stop_stream()
+                except Exception:
+                    pass
+                try:
+                    stream.close()
+                except Exception:
+                    pass
+            self._emit_voice_event("mic_test_stopped", "")
+
     def _voice_loop(self):
         phrase_limit = 10
         if self.jarvis and getattr(self.jarvis, "config", None):
@@ -962,6 +1061,10 @@ class Bridge:
         if command == "set_voice_mode":
             enabled = bool(request.get("enabled", False))
             return self._set_voice_mode(enabled)
+        if command == "mic_test":
+            if str(request.get("action", "start")) == "stop":
+                return self._mic_test_stop_run()
+            return self._mic_test_start(request.get("device_name"))
         if command == "get_scenarios":
             try:
                 from jarvis.modules.scenarios import ScenarioManager

@@ -218,15 +218,20 @@ def dictation_loop(
     mic_channels = stt.mic_channels if hasattr(stt, "mic_channels") else 1
 
     try:
-        # Открываем поток сразу с правильным числом каналов (без fallback)
-        stream = audio.open(
-            format=pyaudio.paInt16,
-            channels=mic_channels,
-            rate=mic_rate,
-            input=True,
-            input_device_index=device_index,
-            frames_per_buffer=2048,
-        )
+        # Открываем поток с fallback по каналам (часть устройств принимает
+        # только моно), если STT-объект это умеет.
+        if hasattr(stt, "open_input_stream"):
+            stream = stt.open_input_stream(frames_per_buffer=2048)
+            mic_channels = getattr(stt, "mic_channels", mic_channels)
+        else:
+            stream = audio.open(
+                format=pyaudio.paInt16,
+                channels=mic_channels,
+                rate=mic_rate,
+                input=True,
+                input_device_index=device_index,
+                frames_per_buffer=2048,
+            )
 
         try:
             stream.start_stream()
