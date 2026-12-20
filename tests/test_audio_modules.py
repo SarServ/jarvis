@@ -767,6 +767,26 @@ class TestDictationStopPhrase:
         assert on_text == ["привет мир"]
         assert typed == ["привет мир "]
 
+    def test_ignore_phrases_strips_merged_echo_prefix(self, monkeypatch):
+        """STT склеил эхо и речь — в результат идёт только речь."""
+        result, on_text, typed = self._run_loop(
+            ["Диктовки. Говорите текст. привет мир", "стоп диктовку"],
+            [
+                _VAD_START,
+                _VAD_MID,
+                _VAD_END,
+                _VAD_MID,
+                _VAD_START,
+                _VAD_END,
+                _VAD_MID,
+            ],
+            monkeypatch,
+            ignore_phrases=["Включаю режим диктовки. Говорите текст."],
+        )
+        assert result == "привет мир"
+        assert on_text == ["привет мир"]
+        assert typed == ["привет мир "]
+
     def test_idle_timeout_stops_dictation(self, monkeypatch):
         """После idle_timeout тишины диктовка завершается сама."""
         result, on_text, typed = self._run_loop(

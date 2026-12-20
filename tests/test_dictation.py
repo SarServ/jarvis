@@ -8,6 +8,7 @@ from jarvis.modules.dictation import (
     _is_ignored_phrase,
     _normalize_phrase,
     _paste_via_clipboard,
+    _strip_ignored_prefix,
     _type_text,
     dictation_loop,
 )
@@ -172,6 +173,37 @@ class TestIgnoredPhrases:
     def test_is_ignored_phrase_no_phrases(self):
         assert _is_ignored_phrase("что угодно", None) is False
         assert _is_ignored_phrase("что угодно", []) is False
+
+    def test_strip_ignored_prefix_keeps_real_speech(self):
+        phrases = ["Включаю режим диктовки. Говорите текст."]
+        merged = (
+            "Диктовки. Говорите текст. Так. Надо будет создать себе "
+            "напоминание на Расписание поездов Саратов — Иваново."
+        )
+        assert _strip_ignored_prefix(merged, phrases) == (
+            "Так. Надо будет создать себе напоминание на Расписание "
+            "поездов Саратов — Иваново."
+        )
+
+    def test_strip_ignored_prefix_whole_echo_returns_empty(self):
+        phrases = ["Включаю режим диктовки. Говорите текст."]
+        assert (
+            _strip_ignored_prefix("Включаю режим диктовки. Говорите текст.", phrases)
+            == ""
+        )
+
+    def test_strip_ignored_prefix_no_match_unchanged(self):
+        phrases = ["Включаю режим диктовки. Говорите текст."]
+        text = "найди расписание поездов"
+        assert _strip_ignored_prefix(text, phrases) == text
+        assert _strip_ignored_prefix(text, None) == text
+        assert _strip_ignored_prefix(text, []) == text
+
+    def test_strip_ignored_prefix_single_word_not_echo(self):
+        """Одно совпавшее слово — не повод резать текст."""
+        phrases = ["Включаю режим диктовки. Говорите текст."]
+        text = "текст письма поменяй"
+        assert _strip_ignored_prefix(text, phrases) == text
 
 
 class TestDictationLoop:

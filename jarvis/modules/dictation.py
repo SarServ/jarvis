@@ -383,21 +383,63 @@ def _normalize_phrase(text: str) -> str:
 
 
 def _is_ignored_phrase(text: str, ignore_phrases: Optional[list[str]]) -> bool:
-    """True, если фраза — эхо собственной озвучки JARVIS (её надо пропустить)."""
-    if not ignore_phrases:
+    """True, если фраза ЦЕЛИКОМ — эхо собственной озвучки JARVIS."""
+    if not (text or "").strip():
         return False
-    norm = _normalize_phrase(text)
-    if not norm:
+    return not _strip_ignored_prefix(text, ignore_phrases).strip()
+
+
+def _words_similar(a: str, b: str) -> bool:
+    """Похожи ли два нормализованных слова (опечатки STT)."""
+    if not a or not b:
         return False
+    if a == b:
+        return True
+    return difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
+
+
+def _strip_ignored_prefix(text: str, ignore_phrases: Optional[list[str]]) -> str:
+    """Срезает в начале текста эхо озвучки JARVIS, возвращая остаток.
+
+    STT часто склеивает объявление Джарвиса и реальную речь в один сегмент
+    («Диктовки. Говорите текст. Так. Надо будет…»), поэтому недостаточно
+    отбрасывать сегмент целиком — нужно убрать только эхо-префикс.
+    """
+    if not text or not ignore_phrases:
+        return text
+
+    matches = list(re.finditer(r"\w+", text, flags=re.UNICODE))
+    if not matches:
+        return text
+    words = [_normalize_phrase(m.group(0)) for m in matches]
+
+    best = 0
     for phrase in ignore_phrases:
-        p = _normalize_phrase(phrase)
-        if not p:
+        phrase_words = [
+            _normalize_phrase(w)
+            for w in re.findall(r"\w+", phrase or "", flags=re.UNICODE)
+        ]
+        phrase_words = [w for w in phrase_words if w]
+        if not phrase_words:
             continue
-        if norm == p or norm in p or p in norm:
-            return True
-        if difflib.SequenceMatcher(None, norm, p).ratio() >= 0.7:
-            return True
-    return False
+        # Фраза могла быть распознана не с первого слова — пробуем все сдвиги.
+        for start in range(len(phrase_words)):
+            k = 0
+            while (
+                start + k < len(phrase_words)
+                and k < len(words)
+                and _words_similar(words[k], phrase_words[start + k])
+            ):
+                k += 1
+            if k > best:
+                best = k
+
+    # Одно случайно совпавшее слово не считаем эхом.
+    if best < 2:
+        return text
+    if best >= len(matches):
+        return ""
+    return text[matches[best].start() :].lstrip(" \t,.:;!?—-")
 
 
 def dictation_loop(
@@ -529,9 +571,13 @@ def dictation_loop(
                             last_activity = time.time()
 
                             if text:
-                                # Эхо собственной озвучки JARVIS — пропускаем.
-                                if _is_ignored_phrase(text, ignore_phrases):
-                                    logger.info(f"🔇 Пропускаю эхо озвучки: {text}")
+                                # Эхо объявления JARVIS в начале сегмента
+                                # срезаем, оставляя реальную речь.
+                                text = _strip_ignored_prefix(text, ignore_phrases)
+                                if not text.strip():
+                                    logger.info(
+                                        "🔇 Сегмент — только эхо озвучки, пропускаю"
+                                    )
                                     continue
                                 # Голосовая команда остановки — выходим,
                                 # не печатая саму стоп-фразу
@@ -574,12 +620,8 @@ def dictation_loop(
     # Финальный сегмент (например, по max_duration)
     if current_segment:
         segment = np.concatenate(current_segment)
-        text = _transcribe(stt, segment)
-        if (
-            text
-            and not _is_ignored_phrase(text, ignore_phrases)
-            and (stop_phrase_check is None or not stop_phrase_check(text))
-        ):
+        text = _strip_ignored_prefix(_transcribe(stt, segment), ignore_phrases)
+        if text.strip() and (stop_phrase_check is None or not stop_phrase_check(text)):
             full_text.append(text)
             _type_text(text + " ")
 
