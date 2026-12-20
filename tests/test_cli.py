@@ -97,3 +97,105 @@ def test_cmd_dictation_setup_shortcut_custom(monkeypatch, capsys):
     args.shortcut = "Ctrl+Alt+D"
     cmd_dictation(args)
     assert called["combo"] == "Ctrl+Alt+D"
+
+
+def test_cmd_notes_add(monkeypatch, capsys):
+    from jarvis.cli import cmd_notes
+    from jarvis.modules import notes
+
+    calls = []
+    monkeypatch.setattr(notes, "add_note", lambda text, **k: calls.append(text) or 7)
+    args = _Args()
+    args.action = "add"
+    args.text = "купить хлеб"
+    cmd_notes(args)
+    assert calls == ["купить хлеб"]
+    assert "#7" in capsys.readouterr().out
+
+
+def test_cmd_notes_add_requires_text(capsys):
+    import pytest
+
+    from jarvis.cli import cmd_notes
+
+    args = _Args()
+    args.action = "add"
+    args.text = "  "
+    with pytest.raises(SystemExit):
+        cmd_notes(args)
+
+
+def test_cmd_notes_list(monkeypatch, capsys):
+    from jarvis.cli import cmd_notes
+    from jarvis.modules import notes
+
+    monkeypatch.setattr(notes, "list_notes", lambda **k: [{"id": 1, "body": "a"}])
+    monkeypatch.setattr(notes, "format_list", lambda items: "СПИСОК")
+    args = _Args()
+    args.action = "list"
+    args.text = ""
+    cmd_notes(args)
+    assert "СПИСОК" in capsys.readouterr().out
+
+
+def test_cmd_notes_search(monkeypatch, capsys):
+    from jarvis.cli import cmd_notes
+    from jarvis.modules import notes
+
+    seen = {}
+    monkeypatch.setattr(notes, "search_notes", lambda q, **k: seen.update(q=q) or [])
+    monkeypatch.setattr(notes, "format_search", lambda q, items: f"ПОИСК:{q}")
+    args = _Args()
+    args.action = "search"
+    args.text = "хлеб"
+    cmd_notes(args)
+    assert seen["q"] == "хлеб"
+    assert "ПОИСК:хлеб" in capsys.readouterr().out
+
+
+def test_cmd_notes_search_requires_query(capsys):
+    import pytest
+
+    from jarvis.cli import cmd_notes
+
+    args = _Args()
+    args.action = "search"
+    args.text = ""
+    with pytest.raises(SystemExit):
+        cmd_notes(args)
+
+
+def test_cmd_notes_delete_ok(monkeypatch, capsys):
+    from jarvis.cli import cmd_notes
+    from jarvis.modules import notes
+
+    monkeypatch.setattr(notes, "delete_note", lambda nid, **k: nid == 3)
+    args = _Args()
+    args.action = "delete"
+    args.text = "3"
+    cmd_notes(args)
+    assert "удалена" in capsys.readouterr().out
+
+
+def test_cmd_notes_delete_not_found(monkeypatch, capsys):
+    from jarvis.cli import cmd_notes
+    from jarvis.modules import notes
+
+    monkeypatch.setattr(notes, "delete_note", lambda nid, **k: False)
+    args = _Args()
+    args.action = "delete"
+    args.text = "9"
+    cmd_notes(args)
+    assert "не найдена" in capsys.readouterr().out
+
+
+def test_cmd_notes_delete_bad_id(capsys):
+    import pytest
+
+    from jarvis.cli import cmd_notes
+
+    args = _Args()
+    args.action = "delete"
+    args.text = "abc"
+    with pytest.raises(SystemExit):
+        cmd_notes(args)

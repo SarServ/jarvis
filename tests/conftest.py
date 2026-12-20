@@ -21,6 +21,7 @@ def isolate_jarvis_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     Изолирует файловую систему и переменные окружения JARVIS для каждого теста:
     - JARVIS_DATA_DIR указывает в tmp_path / 'data'
     - JARVIS_HISTORY_FILE указывает в tmp_path / 'data' / 'history.json'
+    - JARVIS_NOTES_DB указывает в tmp_path / 'data' / 'notes.db'
     - JARVIS_NLU_CACHE указывает в tmp_path / 'nlu_cache'
     - JARVIS_CONFIG_PATH указывает на тестовый конфиг
     """
@@ -32,6 +33,7 @@ def isolate_jarvis_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
 
     monkeypatch.setenv("JARVIS_DATA_DIR", str(data_dir))
     monkeypatch.setenv("JARVIS_HISTORY_FILE", str(history_file))
+    monkeypatch.setenv("JARVIS_NOTES_DB", str(data_dir / "notes.db"))
     monkeypatch.setenv("JARVIS_NLU_CACHE", str(nlu_cache))
     if TEST_CONFIG_PATH.exists():
         monkeypatch.setenv("JARVIS_CONFIG_PATH", str(TEST_CONFIG_PATH))

@@ -485,3 +485,29 @@ class TestParseVoiceCommandWordNumbers:
         res4 = executor.parse_voice_command("тридцать секунд")
         assert res4 is not None
         assert res4.startswith("__REMINDER__:30:")
+
+
+class TestParseVoiceCommandNotes:
+    """Голосовые маркеры заметок в parse_voice_command."""
+
+    def test_create_marker(self, executor):
+        assert (
+            executor.parse_voice_command("создай заметку купить хлеб")
+            == "__NOTE__:купить хлеб"
+        )
+
+    def test_create_marker_strips_colon(self, executor):
+        res = executor.parse_voice_command("запиши заметку: позвонить маме")
+        assert res == "__NOTE__:позвонить маме"
+
+    def test_list_marker(self, executor):
+        assert executor.parse_voice_command("мои заметки") == "__NOTE_LIST__"
+
+    def test_search_marker(self, executor):
+        assert (
+            executor.parse_voice_command("найди заметку про хлеб")
+            == "__NOTE_SEARCH__:хлеб"
+        )
+
+    def test_unrelated_not_a_note(self, executor):
+        assert executor.parse_voice_command("как дела") is None

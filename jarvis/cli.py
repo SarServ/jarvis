@@ -19,6 +19,9 @@ CLI для JARVIS — голосового ассистента
   jarvis dictation                    # режим диктовки
   jarvis dictation --toggle           # старт/стоп по хоткею
   jarvis dictation --setup-shortcut   # назначить хоткей KDE Plasma
+  jarvis notes add "купить хлеб"      # создать заметку
+  jarvis notes list                   # список заметок
+  jarvis notes search "хлеб"          # поиск по заметкам
   jarvis service install              # systemd --user unit
   jarvis service remove               # удалить systemd unit
   jarvis -v                           # verbose режим
@@ -327,6 +330,43 @@ def cmd_dictation(args):
         sys.exit(1)
 
 
+def cmd_notes(args) -> None:
+    """Заметки: создание, список, поиск, удаление (CLI)."""
+    from jarvis.modules import notes
+
+    action = args.action
+    text = (args.text or "").strip()
+
+    if action == "add":
+        if not text:
+            print('❌ Укажите текст: jarvis notes add "текст заметки"')
+            sys.exit(1)
+        note_id = notes.add_note(text)
+        print(f"✅ Заметка сохранена (#{note_id}): {text}")
+        return
+
+    if action == "list":
+        print(notes.format_list(notes.list_notes()))
+        return
+
+    if action == "search":
+        if not text:
+            print('❌ Укажите запрос: jarvis notes search "запрос"')
+            sys.exit(1)
+        print(notes.format_search(text, notes.search_notes(text)))
+        return
+
+    if action == "delete":
+        if not text.isdigit():
+            print("❌ Укажите ID заметки: jarvis notes delete 3")
+            sys.exit(1)
+        if notes.delete_note(int(text)):
+            print("🗑 Заметка удалена")
+        else:
+            print("ℹ️ Заметка не найдена")
+        return
+
+
 def _has_systemd() -> bool:
     """Проверяет, доступен ли systemctl"""
     try:
@@ -528,6 +568,20 @@ def main():
         help="Комбинация клавиш для --setup-shortcut (по умолчанию Meta+Alt+D)",
     )
 
+    # ── notes ──
+    p_notes = sub.add_parser("notes", help="Заметки: создание и поиск")
+    p_notes.add_argument(
+        "action",
+        choices=["add", "list", "search", "delete"],
+        help="Действие: add/list/search/delete",
+    )
+    p_notes.add_argument(
+        "text",
+        nargs="?",
+        default="",
+        help="Текст заметки (add), запрос (search) или ID (delete)",
+    )
+
     # ── update ──
     sub.add_parser("update", help="Проверить новую версию на GitHub Releases")
 
@@ -578,6 +632,7 @@ def main():
         "presets": cmd_presets,
         "voice": cmd_voice,
         "dictation": cmd_dictation,
+        "notes": cmd_notes,
         "doctor": cmd_doctor,
         "bugreport": cmd_bugreport,
         "telegram": cmd_telegram,

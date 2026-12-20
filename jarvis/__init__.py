@@ -392,6 +392,25 @@ class Jarvis:
                 lines = [f"  • «{t}» — через {s} сек" for t, s in reminders]
                 return "Активные напоминания:\n" + "\n".join(lines)
             return "Нет активных напоминаний."
+        if parsed and parsed.startswith("__NOTE__:"):
+            from jarvis.modules.notes import add_note
+
+            body = parsed[len("__NOTE__:") :]
+            try:
+                add_note(body)
+                return f"Записал заметку: {body}"
+            except Exception as e:
+                self.logger.error(f"❌ Notes: {e}")
+                return "Не удалось сохранить заметку."
+        if parsed == "__NOTE_LIST__":
+            from jarvis.modules.notes import format_list, list_notes
+
+            return format_list(list_notes())
+        if parsed and parsed.startswith("__NOTE_SEARCH__:"):
+            from jarvis.modules.notes import format_search, search_notes
+
+            query = parsed[len("__NOTE_SEARCH__:") :]
+            return format_search(query, search_notes(query))
         return None
 
     def _speak(self, text: str) -> None:

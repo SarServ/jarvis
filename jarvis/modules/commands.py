@@ -7,7 +7,7 @@ Pipeline (строгий порядок):
   2. Fuzzy match   — нечёткое совпадение (>= fuzzy_threshold)
   3. Pattern match — «открой {app}», «запусти {app}», «найди {query}»
   4. App by name   — отдельное название приложения («браузер» → Firefox)
-  5. Voice cmd     — mute/unmute/диктовка/напоминание/выход (возврат маркеров)
+  5. Voice cmd     — mute/unmute/диктовка/напоминание/заметки/выход (возврат маркеров)
   6. → LLM (возврат None)
 """
 
@@ -670,7 +670,8 @@ class CommandExecutor:
         """
         Публичный метод. Возвращает маркеры для main loop:
           __MUTE__, __UNMUTE__, __DICTATE__,
-          __REMINDER__:сек:текст, __REMINDER_LIST__, __EXIT__
+          __REMINDER__:сек:текст, __REMINDER_LIST__,
+          __NOTE__:текст, __NOTE_LIST__, __NOTE_SEARCH__:запрос, __EXIT__
         """
         q = query.lower().strip()
 
@@ -764,6 +765,21 @@ class CommandExecutor:
             "покажи напоминания",
         ):
             return "__REMINDER_LIST__"
+
+        # Заметки — создание / список / поиск (KDE-only фича ассистента)
+        from .notes import match_note_intent
+
+        note_intent = match_note_intent(q)
+        if note_intent:
+            action, arg = note_intent
+            if action == "create":
+                safe = arg.replace(":", " ").replace("|", " ")
+                return f"__NOTE__:{safe}"
+            if action == "list":
+                return "__NOTE_LIST__"
+            if action == "search":
+                safe = arg.replace(":", " ").replace("|", " ")
+                return f"__NOTE_SEARCH__:{safe}"
 
         # Выход
         if q in (
