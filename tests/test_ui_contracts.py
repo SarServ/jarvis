@@ -77,6 +77,7 @@ def test_settings_tab_valid_keys_conformance(tmp_path):
         ("logging", "level", "DEBUG"),
         ("telegram", "enabled", False),
         ("telegram", "bot_token", "123456:ABC-DEF"),
+        ("mcp", "enabled", True),
     ]
 
     for section, key, val in valid_gui_updates:

@@ -5,6 +5,7 @@ import {
   Globe,
   Mic,
   Pencil,
+  Plug,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -58,7 +59,7 @@ function clampInt(val: unknown, min: number, max: number, fallback: number): num
   return Math.min(max, Math.max(min, Math.trunc(n)));
 }
 
-type SettingSection = "llm" | "stt" | "tts" | "commands" | "system";
+type SettingSection = "llm" | "stt" | "tts" | "commands" | "mcp" | "system";
 
 function hostOf(endpoint: string): string {
   try {
@@ -538,6 +539,15 @@ export default function SettingsTab() {
         >
           <Terminal size={15} />
           Команды & Сценарии
+        </button>
+        <button
+          onClick={() => setSection("mcp")}
+          className={`flex items-center gap-2 pb-3 text-xs font-medium border-b-2 transition-colors whitespace-nowrap ${
+            section === "mcp" ? "border-accent text-accent" : "border-transparent text-text-muted hover:text-text"
+          }`}
+        >
+          <Plug size={15} />
+          MCP-серверы
         </button>
         <button
           onClick={() => setSection("system")}
@@ -1816,6 +1826,67 @@ export default function SettingsTab() {
                   />
                 </Field>
               </div>
+            </div>
+          )}
+
+          {/* ── 6. MCP-СЕРВЕРЫ ─────────────────────────────────────────────── */}
+          {section === "mcp" && (
+            <div className="flex flex-col gap-6">
+              <div>
+                <h2 className="text-lg font-medium text-text">MCP-серверы</h2>
+                <p className="text-xs text-text-muted">
+                  Подключение внешних приложений по Model Context Protocol (stdio). Инструменты сервера
+                  становятся доступны агенту как <code>mcp__&lt;сервер&gt;__&lt;инструмент&gt;</code>
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between rounded-xl border border-border bg-surface p-4">
+                <div>
+                  <p className="text-sm font-medium text-text">Включить MCP-серверы</p>
+                  <p className="text-xs text-text-muted">
+                    Запускает перечисленные ниже серверы и отдаёт их инструменты LLM-агенту
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={cfg.mcp?.enabled ?? false}
+                  onChange={(e) => handleSaveConfigKey("mcp", "enabled", e.target.checked)}
+                  className="h-4 w-4 rounded text-accent focus:ring-accent"
+                />
+              </div>
+
+              <div>
+                <h3 className="text-sm font-semibold text-text">Настроенные серверы</h3>
+                <p className="text-xs text-text-muted mt-1">
+                  Список серверов редактируется в файле <code>config.yaml</code>, секция <code>mcp.servers</code>
+                  (поля <code>name</code>, <code>command</code>, <code>args</code>, <code>env</code>).
+                </p>
+              </div>
+
+              {(cfg.mcp?.servers ?? []).length === 0 ? (
+                <div className="rounded-xl border border-border bg-surface p-4 text-xs text-text-muted">
+                  Серверы не настроены. Добавьте запись в <code>mcp.servers</code> в config.yaml и включите MCP выше.
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {(cfg.mcp?.servers ?? []).map((server, idx) => (
+                    <div
+                      key={`${server.name}-${idx}`}
+                      className="flex items-center justify-between rounded-xl border border-border bg-surface p-4"
+                    >
+                      <div className="flex flex-col">
+                        <span className="text-sm font-medium text-text">{server.name}</span>
+                        <span className="text-xs text-text-muted">
+                          {server.command} {(server.args ?? []).join(" ")}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-text-muted">
+                        {(server.args ?? []).length} арг.
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

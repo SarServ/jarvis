@@ -1071,3 +1071,37 @@ class TestVoiceAudioLevel:
 
         # Should not raise TypeError
         bridge._voice_loop()
+
+
+def test_resolve_marker_notes_through_bridge():
+    """Заметки работают в текстовом режиме GUI (паритет с голосовым путём)."""
+    bridge = Bridge()
+    assert (
+        bridge._resolve_marker("__NOTE__:купить хлеб") == "Записал заметку: купить хлеб"
+    )
+    assert "купить хлеб" in bridge._resolve_marker("__NOTE_LIST__")
+    assert "купить хлеб" in bridge._resolve_marker("__NOTE_SEARCH__:хлеб")
+    assert (
+        bridge._resolve_marker("__NOTE_SEARCH__:молоко")
+        == "По запросу «молоко» ничего не найдено."
+    )
+    assert bridge._resolve_marker("__NOTE_LIST__") != ""
+
+
+def test_mcp_section_editable_from_gui(tmp_path, monkeypatch):
+    """Секция mcp разрешена к правке из GUI и валидируется pydantic-схемой."""
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text("mcp:\n  enabled: false\n", encoding="utf-8")
+    monkeypatch.setenv("JARVIS_CONFIG_PATH", str(cfg))
+    bridge = Bridge()
+    assert "mcp" in Bridge._ALLOWED_ROOT_SECTIONS
+    result = bridge.handle(
+        {
+            "command": "set_config_value",
+            "section": "mcp",
+            "key": "enabled",
+            "value": True,
+        }
+    )
+    assert result["ok"] is True
+    assert "true" in cfg.read_text(encoding="utf-8").lower()

@@ -369,6 +369,25 @@ class Bridge:
                 lines = [f"«{t}» — через {s} сек" for t, s in reminders]
                 return "Активные напоминания:\n" + "\n".join(lines)
             return "Нет активных напоминаний."
+        if response.startswith("__NOTE__:"):
+            from jarvis.modules.notes import add_note
+
+            body = response[len("__NOTE__:") :]
+            try:
+                add_note(body)
+                return f"Записал заметку: {body}"
+            except Exception as e:
+                logger.error(f"❌ Notes: {e}")
+                return "Не удалось сохранить заметку."
+        if response == "__NOTE_LIST__":
+            from jarvis.modules.notes import format_list, list_notes
+
+            return format_list(list_notes())
+        if response.startswith("__NOTE_SEARCH__:"):
+            from jarvis.modules.notes import format_search, search_notes
+
+            query = response[len("__NOTE_SEARCH__:") :]
+            return format_search(query, search_notes(query))
         if response == "__MUTE__":
             return "Хорошо, сэр. Я замолкаю."
         if response == "__UNMUTE__":
@@ -1047,6 +1066,7 @@ class Bridge:
             "web_search",
             "telegram",
             "misc",
+            "mcp",
         }
     )
 

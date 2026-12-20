@@ -282,6 +282,15 @@ export interface BackendConfigTree {
   misc?: {
     temp_dir?: string;
   };
+  mcp?: {
+    enabled?: boolean;
+    servers?: Array<{
+      name: string;
+      command: string;
+      args?: string[];
+      env?: Record<string, string>;
+    }>;
+  };
 }
 
 export type BackendConfigInfo = BackendConfigTree;

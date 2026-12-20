@@ -238,3 +238,22 @@ class TestTelegramAssistantFeatures:
         args, kwargs = assistant._jarvis.response.process_query.call_args
         assert args[0] == "расскажи что-нибудь"
         assert "tool_callback" in kwargs
+
+
+class TestTelegramNotesMarkers:
+    def test_resolve_marker_notes(self):
+        from jarvis.telegram_bot import TelegramAssistant
+
+        cfg = {"llm": {"provider": "ollama"}, "telegram": {}}
+        assistant = TelegramAssistant(cfg)
+
+        assert (
+            assistant._resolve_marker("__NOTE__:позвонить маме")
+            == "Записал заметку: позвонить маме"
+        )
+        assert "позвонить маме" in assistant._resolve_marker("__NOTE_LIST__")
+        assert "позвонить маме" in assistant._resolve_marker("__NOTE_SEARCH__:маме")
+        assert (
+            assistant._resolve_marker("__NOTE_SEARCH__:отпуск")
+            == "По запросу «отпуск» ничего не найдено."
+        )
