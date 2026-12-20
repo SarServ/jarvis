@@ -37,7 +37,8 @@ fi
 install_arch() {
     echo "📦 Установка зависимостей (Arch/Manjaro/CachyOS)..."
     sudo pacman -S --needed python python-pip portaudio python-pyaudio \
-        ydotool xdotool mpv spectacle wl-clipboard --noconfirm || true
+        ydotool xdotool mpv spectacle wl-clipboard \
+        tesseract tesseract-data-rus tesseract-data-eng --noconfirm || true
 }
 
 install_debian() {
@@ -45,13 +46,15 @@ install_debian() {
     sudo apt update
     sudo apt install -y python3 python3-pip python3-venv python3-dev \
         portaudio19-dev python3-pyaudio \
-        libnotify-bin xdotool ydotool spectacle mpv wl-clipboard || true
+        libnotify-bin xdotool ydotool spectacle mpv wl-clipboard \
+        tesseract-ocr tesseract-ocr-rus tesseract-ocr-eng || true
 }
 
 install_fedora() {
     echo "📦 Установка зависимостей (Fedora)..."
     sudo dnf install -y python3 python3-pip gcc python3-devel portaudio-devel \
-        libnotify xdotool ydotool spectacle mpv wl-clipboard || true
+        libnotify xdotool ydotool spectacle mpv wl-clipboard \
+        tesseract tesseract-langpack-rus tesseract-langpack-eng || true
 }
 
 # ── Системные зависимости ──

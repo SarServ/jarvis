@@ -17,6 +17,7 @@
 - **LLM интеграция** — Ollama (локально, с tool-use), OpenAI (нативный API, с tool-use), Anthropic Claude (нативный API, с tool-use), OpenRouter (агрегатор, чат)
 - **Рассуждения моделей (Reasoning)** — потоковое извлечение и отображение цепочек мыслей (`<think>`) с таймером и аккордеоном в UI, со 100% гарантией вырезания из озвучки (TTS invariant)
 - **Зрение и анализ экрана (Multimodal Vision)** — команда «что на экране» / скриншот экрана с анализом в мультимодальных моделях (Ollama, OpenAI, Anthropic, OpenRouter)
+- **Распознавание текста на экране (OCR)** — «прочитай текст на экране» / `jarvis screen read`, офлайн через tesseract (без LLM)
 - **NLU-классификатор** — TF-IDF + LogisticRegression intent classifier (кэшируется через joblib). Маршрутизирует русские фразы в команды по intent+slots, fallback на fuzzy-match
 - **Bash-агент** — LLM (Ollama, OpenAI, Anthropic) вызывает bash/read/write tools через нативный tool-calling API. Трёхслойный approval gate: hardline blocklist (`rm -rf /`, `mkfs`, `dd of=/dev/`, fork bombs, ...) → dangerous-pattern детектор (~20 паттернов: `curl|sh`, `git push -f`, `iptables -F`, ...) → approval gate (`auto` / `strict` / `yolo`)
 - **Управление системой** — воркспейсы, окна, скриншоты, звук, блокировка
@@ -101,17 +102,17 @@ jarvis run
 
 **Arch Linux:**
 ```bash
-sudo pacman -S python python-pip portaudio ydotool xdotool spectacle
+sudo pacman -S python python-pip portaudio ydotool xdotool spectacle tesseract tesseract-data-rus
 ```
 
 **Debian/Ubuntu:**
 ```bash
-sudo apt install python3 python3-pip portaudio19-dev libnotify-bin xdotool ydotool spectacle
+sudo apt install python3 python3-pip portaudio19-dev libnotify-bin xdotool ydotool spectacle tesseract-ocr tesseract-ocr-rus
 ```
 
 **Fedora:**
 ```bash
-sudo dnf install python3 python3-pip portaudio-devel libnotify xdotool ydotool spectacle
+sudo dnf install python3 python3-pip portaudio-devel libnotify xdotool ydotool spectacle tesseract tesseract-langpack-rus
 ```
 
 ### Python зависимости

@@ -119,6 +119,42 @@
       "cmd": "_screen_vision",
       "say": "",
       "category": "vision"
+    },
+    "прочитай что на экране": {
+      "cmd": "_screen_ocr",
+      "say": "",
+      "category": "vision"
+    },
+    "прочитай текст на экране": {
+      "cmd": "_screen_ocr",
+      "say": "",
+      "category": "vision"
+    },
+    "распознай текст": {
+      "cmd": "_screen_ocr",
+      "say": "",
+      "category": "vision"
+    },
+    "распознай текст на экране": {
+      "cmd": "_screen_ocr",
+      "say": "",
+      "category": "vision"
+    },
+    "текст на экране": {
+      "cmd": "_screen_ocr",
+      "say": "",
+      "category": "vision"
+    },
+    "прочитай экран": {
+      "cmd": "_screen_ocr",
+      "say": "",
+      "category": "vision"
+    },
+    "прочитай текст в области": {
+      "cmd": "_screen_ocr",
+      "say": "",
+      "category": "vision",
+      "area": true
     }
   }
 }

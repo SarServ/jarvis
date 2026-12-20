@@ -199,3 +199,41 @@ def test_cmd_notes_delete_bad_id(capsys):
     args.text = "abc"
     with pytest.raises(SystemExit):
         cmd_notes(args)
+
+
+def test_cmd_screen_read_ok(monkeypatch, capsys):
+    from jarvis.cli import cmd_screen
+    from jarvis.modules import screen_ocr
+
+    monkeypatch.setattr(screen_ocr, "recognize_screen", lambda area=False: "Итого 42")
+    args = _Args()
+    args.action = "read"
+    args.area = False
+    cmd_screen(args)
+    assert "Итого 42" in capsys.readouterr().out
+
+
+def test_cmd_screen_read_empty(monkeypatch, capsys):
+    from jarvis.cli import cmd_screen
+    from jarvis.modules import screen_ocr
+
+    monkeypatch.setattr(screen_ocr, "recognize_screen", lambda area=False: "")
+    args = _Args()
+    args.action = "read"
+    args.area = False
+    cmd_screen(args)
+    assert "не распознан" in capsys.readouterr().out
+
+
+def test_cmd_screen_read_capture_failure(monkeypatch):
+    import pytest
+
+    from jarvis.cli import cmd_screen
+    from jarvis.modules import screen_ocr
+
+    monkeypatch.setattr(screen_ocr, "recognize_screen", lambda area=False: None)
+    args = _Args()
+    args.action = "read"
+    args.area = False
+    with pytest.raises(SystemExit):
+        cmd_screen(args)

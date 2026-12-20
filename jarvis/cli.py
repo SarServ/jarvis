@@ -22,6 +22,7 @@ CLI для JARVIS — голосового ассистента
   jarvis notes add "купить хлеб"      # создать заметку
   jarvis notes list                   # список заметок
   jarvis notes search "хлеб"          # поиск по заметкам
+  jarvis screen read                  # распознать текст на экране (OCR)
   jarvis service install              # systemd --user unit
   jarvis service remove               # удалить systemd unit
   jarvis -v                           # verbose режим
@@ -367,6 +368,27 @@ def cmd_notes(args) -> None:
         return
 
 
+def cmd_screen(args) -> None:
+    """Распознавание текста на экране (OCR через tesseract)."""
+    from jarvis.modules.screen_ocr import recognize_screen, limit_for_speech
+
+    action = args.action
+    if action == "read":
+        text = recognize_screen(area=args.area)
+        if text is None:
+            print("❌ Не удалось сделать снимок экрана (нужен spectacle/scrot/import)")
+            sys.exit(1)
+        cleaned = limit_for_speech(text)
+        if not cleaned:
+            print("ℹ️ На экране не распознан текст")
+            return
+        print(cleaned)
+        return
+
+    print(f"❌ Неизвестное действие: {action}")
+    sys.exit(1)
+
+
 def _has_systemd() -> bool:
     """Проверяет, доступен ли systemctl"""
     try:
@@ -582,6 +604,17 @@ def main():
         help="Текст заметки (add), запрос (search) или ID (delete)",
     )
 
+    # ── screen ──
+    p_screen = sub.add_parser("screen", help="Распознавание текста на экране (OCR)")
+    p_screen.add_argument(
+        "action",
+        choices=["read"],
+        help="Действие: read — распознать текст на экране",
+    )
+    p_screen.add_argument(
+        "--area", action="store_true", help="Выбрать область экрана вручную"
+    )
+
     # ── update ──
     sub.add_parser("update", help="Проверить новую версию на GitHub Releases")
 
@@ -633,6 +666,7 @@ def main():
         "voice": cmd_voice,
         "dictation": cmd_dictation,
         "notes": cmd_notes,
+        "screen": cmd_screen,
         "doctor": cmd_doctor,
         "bugreport": cmd_bugreport,
         "telegram": cmd_telegram,

@@ -10,6 +10,7 @@ license=('MIT')
 depends=('webkit2gtk-4.1' 'gtk3' 'portaudio' 'mpv' 'wl-clipboard' 'ydotool')
 optdepends=(
     'spectacle: скриншоты в KDE Plasma'
+    'tesseract: распознавание текста на экране (OCR)'
     'xdotool: ввод текста в X11-сессиях'
     'xclip: интеграция с буфером обмена X11'
 )

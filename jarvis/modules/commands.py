@@ -178,7 +178,11 @@ class CommandExecutor:
         if not b64_img:
             return "Не удалось сделать снимок экрана, сэр."
         if not self._llm_chat:
-            return "Снимок экрана сделан, но языковая модель не подключена."
+            # Подсказываем офлайн-альтернативу: OCR через tesseract.
+            return (
+                "Снимок экрана сделан, но языковая модель не подключена. "
+                "Скажите «прочитай текст на экране» — распознаю текст через OCR."
+            )
 
         q_clean = query.strip()
         vision_prompt = (
@@ -191,6 +195,18 @@ class CommandExecutor:
         except Exception as e:
             logger.error("Ошибка анализа экрана через LLM: %s", e)
             return "Не удалось проанализировать экран из-за ошибки модели."
+
+    def _screen_ocr(self, area: bool = False) -> str:
+        """Capture screen and read its text with the tesseract CLI (offline)."""
+        from .screen_ocr import limit_for_speech, recognize_screen
+
+        text = recognize_screen(area=area)
+        if text is None:
+            return "Не удалось сделать снимок экрана, сэр."
+        cleaned = limit_for_speech(text)
+        if not cleaned:
+            return "На экране не распознан текст."
+        return f"На экране: {cleaned}"
 
     # ── Загрузка ──────────────────────────────────────────────
 
@@ -409,6 +425,8 @@ class CommandExecutor:
         if q in commands:
             logger.info(f"🎯 Exact match: '{q}'")
             entry = commands[q]
+            if entry.get("cmd") == "_screen_ocr":
+                return self._screen_ocr(area=bool(entry.get("area")))
             if (
                 entry.get("cmd") == "_screen_vision"
                 or entry.get("category") == "vision"
@@ -446,6 +464,8 @@ class CommandExecutor:
         if match:
             key, data = match
             logger.info(f"🎯 Fuzzy match: '{q}' → '{key}'")
+            if data.get("cmd") == "_screen_ocr":
+                return self._screen_ocr(area=bool(data.get("area")))
             if data.get("cmd") == "_screen_vision" or data.get("category") == "vision":
                 return self._screen_vision(q)
             out = self._run(data["cmd"], capture=bool(data.get("capture")))
