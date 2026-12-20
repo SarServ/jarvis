@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { GithubIcon } from '@/components/github-icon'
 
 const LOGO =
-  'https://raw.githubusercontent.com/casha-cashu/jarvis/main/docs/logos/jarvis-logo.svg'
+  'https://raw.githubusercontent.com/SarServ/jarvis/main/docs/logos/jarvis-logo.svg'
 
 const NAV = [
   { label: 'Возможности', href: '#features' },
@@ -15,8 +15,8 @@ const NAV = [
   { label: 'FAQ', href: '#faq' },
 ]
 
-const RELEASES = 'https://github.com/casha-cashu/jarvis/releases/latest'
-const REPO = 'https://github.com/casha-cashu/jarvis'
+const RELEASES = 'https://github.com/SarServ/jarvis/releases/latest'
+const REPO = 'https://github.com/SarServ/jarvis'
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false)

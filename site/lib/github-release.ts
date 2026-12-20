@@ -1,4 +1,4 @@
-const REPO = 'casha-cashu/jarvis'
+const REPO = 'SarServ/jarvis'
 export const REPO_URL = `https://github.com/${REPO}`
 export const RELEASES_URL = `${REPO_URL}/releases/latest`
 

@@ -59,7 +59,7 @@ def cmd_update(args):
     current = _version().removeprefix("JARVIS ")
     try:
         r = requests.get(
-            "https://api.github.com/repos/casha-cashu/jarvis/releases/latest",
+            "https://api.github.com/repos/SarServ/jarvis/releases/latest",
             timeout=10,
         )
         r.raise_for_status()
@@ -73,7 +73,7 @@ def cmd_update(args):
         return
 
     print(f"⬆️  Доступна новая версия: {latest} (у тебя {current})")
-    print(f"   https://github.com/casha-cashu/jarvis/releases/tag/v{latest}")
+    print(f"   https://github.com/SarServ/jarvis/releases/tag/v{latest}")
     print("   Обновление: пакеты — скачать и поставить; исходники — git pull")
     print("   + bash install.sh")
 

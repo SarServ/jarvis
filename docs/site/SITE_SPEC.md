@@ -16,10 +16,10 @@
 - **Автор:** 15-летний разработчик, проект собран бесплатными нейросетями,
   ни одной строки кода написано руками (это можно честно написать — это
   главная фишка истории).
-- **Репо:** https://github.com/casha-cashu/jarvis
-- **Релизы:** https://github.com/casha-cashu/jarvis/releases/latest
-- **Issues:** https://github.com/casha-cashu/jarvis/issues
-- **Discussions:** https://github.com/casha-cashu/jarvis/discussions
+- **Репо:** https://github.com/SarServ/jarvis
+- **Релизы:** https://github.com/SarServ/jarvis/releases/latest
+- **Issues:** https://github.com/SarServ/jarvis/issues
+- **Discussions:** https://github.com/SarServ/jarvis/discussions
 - **Лицензия:** MIT
 - **Текущая версия:** 2.7.0
 
@@ -37,7 +37,7 @@
 ### 3.1 Header (sticky)
 Логотип (см. §6) + название JARVIS + навигация: Возможности / Скачать /
 Как это работает / Telegram / GitHub. Справа кнопка «Скачать v2.7.0» →
-https://github.com/casha-cashu/jarvis/releases/latest
+https://github.com/SarServ/jarvis/releases/latest
 
 ### 3.2 Hero
 - H1: **Личный Джарвис. Бесплатно. Локально. Твой.**
@@ -84,7 +84,7 @@ https://github.com/casha-cashu/jarvis/releases/latest
 
 ### 3.6 Быстрый старт (код-блок)
 ```
-git clone https://github.com/casha-cashu/jarvis.git && cd jarvis
+git clone https://github.com/SarServ/jarvis.git && cd jarvis
 bash install.sh
 source venv/bin/activate && jarvis run
 ```
@@ -112,11 +112,11 @@ MIT · ссылка на репо · Issues · Discussions · «сделано 1
 
 ## 5. Ассеты (уже в репо)
 
-- Логотип (SVG, hex-микрофон): https://github.com/casha-cashu/jarvis/blob/main/docs/logos/jarvis-logo.svg
-  (raw: https://raw.githubusercontent.com/casha-cashu/jarvis/main/docs/logos/jarvis-logo.svg)
+- Логотип (SVG, hex-микрофон): https://github.com/SarServ/jarvis/blob/main/docs/logos/jarvis-logo.svg
+  (raw: https://raw.githubusercontent.com/SarServ/jarvis/main/docs/logos/jarvis-logo.svg)
 - Баннер 1280×640: docs/logos/jarvis-banner.svg / .png — использовать как
   OG-image (social preview) для шаринга в мессенджерах:
-  `<meta property="og:image" content="https://raw.githubusercontent.com/casha-cashu/jarvis/main/docs/logos/jarvis-banner.png">`
+  `<meta property="og:image" content="https://raw.githubusercontent.com/SarServ/jarvis/main/docs/logos/jarvis-banner.png">`
 - Иконки всех размеров: jarvis-ui/src-tauri/icons/
 
 ## 6. Технические требования

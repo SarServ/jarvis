@@ -5,7 +5,7 @@ pkgver=2.9.0
 pkgrel=1
 pkgdesc="JARVIS — голосовой ассистент для Linux (KDE Plasma; Tauri 2 + React 19 + Rust bridge)"
 arch=('x86_64')
-url="https://github.com/casha-cashu/jarvis"
+url="https://github.com/SarServ/jarvis"
 license=('MIT')
 depends=('webkit2gtk-4.1' 'gtk3' 'portaudio' 'mpv' 'wl-clipboard' 'ydotool')
 optdepends=(
@@ -16,7 +16,7 @@ optdepends=(
 )
 # Локальная сборка: ожидается JARVIS_${pkgver}_amd64.deb рядом с PKGBUILD (симлинк/копия из jarvis-ui/src-tauri/target/release/bundle/deb/)
 # Для AUR заменить на:
-# source=("JARVIS_${pkgver}_amd64.deb::https://github.com/casha-cashu/jarvis/releases/download/v${pkgver}/JARVIS_${pkgver}_amd64.deb")
+# source=("JARVIS_${pkgver}_amd64.deb::https://github.com/SarServ/jarvis/releases/download/v${pkgver}/JARVIS_${pkgver}_amd64.deb")
 source=("JARVIS_${pkgver}_amd64.deb")
 sha256sums=('SKIP')
 # Для AUR с URL выше использовать реальный sha256 (обновить при бампе):

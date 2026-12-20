@@ -20,7 +20,7 @@ rsync -av --delete \
 cd /home/misha/Projects/jarvis-py/jarvis-github/
 git add -A
 git commit -m "sync: jarvis-claude → jarvis-github"
-git -c credential.helper='!f() { echo "username=casha-cashu"; echo "password=$GITHUB_TOKEN"; }; f' push origin main
+git -c credential.helper='!f() { echo "username=SarServ"; echo "password=$GITHUB_TOKEN"; }; f' push origin main
 ```
 
 Не создавай тег и не делай GitHub Release.

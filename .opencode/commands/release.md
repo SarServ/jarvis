@@ -23,14 +23,14 @@ agent: build
    cd /home/misha/Projects/jarvis-py/jarvis-github/
    git add -A
    git commit -m "vX.Y.Z: <описание изменений>"
-   git -c credential.helper='!f() { echo "username=casha-cashu"; echo "password=$GITHUB_TOKEN"; }; f' push origin main --tags
+   git -c credential.helper='!f() { echo "username=SarServ"; echo "password=$GITHUB_TOKEN"; }; f' push origin main --tags
    ```
 
 5. **Создай GitHub Release**:
    ```bash
    curl -sS -X POST -H "Authorization: token $GITHUB_TOKEN" \
      -H "Accept: application/vnd.github+json" \
-     https://api.github.com/repos/casha-cashu/jarvis/releases \
+     https://api.github.com/repos/SarServ/jarvis/releases \
      -d '{"tag_name":"vX.Y.Z","name":"vX.Y.Z","body":"<release notes>","draft":false,"prerelease":false}'
    ```
 

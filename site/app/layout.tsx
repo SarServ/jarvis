@@ -10,9 +10,9 @@ const inter = Inter({
 })
 
 const LOGO =
-  'https://raw.githubusercontent.com/casha-cashu/jarvis/main/docs/logos/jarvis-logo.svg'
+  'https://raw.githubusercontent.com/SarServ/jarvis/main/docs/logos/jarvis-logo.svg'
 const BANNER =
-  'https://raw.githubusercontent.com/casha-cashu/jarvis/main/docs/logos/jarvis-banner.png'
+  'https://raw.githubusercontent.com/SarServ/jarvis/main/docs/logos/jarvis-banner.png'
 
 export const metadata: Metadata = {
   title: 'JARVIS — голосовой ИИ-ассистент с открытым кодом',

@@ -1,10 +1,10 @@
 ![JARVIS banner](docs/logos/jarvis-banner.png)
 
-![CI](https://github.com/casha-cashu/jarvis/actions/workflows/test.yml/badge.svg)
-![Release](https://img.shields.io/github/v/release/casha-cashu/jarvis)
+![CI](https://github.com/SarServ/jarvis/actions/workflows/test.yml/badge.svg)
+![Release](https://img.shields.io/github/v/release/SarServ/jarvis)
 ![Tests](https://img.shields.io/badge/tests-918%20passed-brightgreen)
-![License](https://img.shields.io/github/license/casha-cashu/jarvis)
-[![Сайт](https://img.shields.io/website?url=https%3A%2F%2Fcasha-cashu.github.io%2Fjarvis%2F)](https://casha-cashu.github.io/jarvis/)
+![License](https://img.shields.io/github/license/SarServ/jarvis)
+[![Сайт](https://img.shields.io/website?url=https%3A%2F%2FSarServ.github.io%2Fjarvis%2F)](https://SarServ.github.io/jarvis/)
 
 # JARVIS — голосовой ассистент
 
@@ -59,7 +59,7 @@ npm run tauri dev   # или npm run dev для браузерного режи�
 
 ### Пакеты (рекомендуется) — v2.9.0
 
-Скачайте из [Releases](https://github.com/casha-cashu/jarvis/releases/tag/v2.9.0):
+Скачайте из [Releases](https://github.com/SarServ/jarvis/releases/tag/v2.9.0):
 
 ```bash
 # Debian/Ubuntu
@@ -82,7 +82,7 @@ GUI — `jarvis` в меню, конфиг хранится в `~/.config/jarvis
 
 ```bash
 # Клонирование
-git clone https://github.com/casha-cashu/jarvis.git
+git clone https://github.com/SarServ/jarvis.git
 cd jarvis
 
 # Установка: системные пакеты + venv + python-зависимости + config.yaml
@@ -119,7 +119,7 @@ sudo dnf install python3 python3-pip portaudio-devel libnotify xdotool ydotool s
 ### Python зависимости
 
 ```bash
-git clone https://github.com/casha-cashu/jarvis.git
+git clone https://github.com/SarServ/jarvis.git
 cd jarvis
 
 python3 -m venv venv
@@ -234,7 +234,7 @@ jarvis telegram
 
 ## Обратная связь
 
-Нашли баг или чего-то не хватает — [создайте issue](https://github.com/casha-cashu/jarvis/issues/new/choose),
+Нашли баг или чего-то не хватает — [создайте issue](https://github.com/SarServ/jarvis/issues/new/choose),
 шаблоны уже подскажут, что приложить. Два правила, которые ускоряют разбор:
 
 - **`jarvis doctor`** — одна команда собирает окружение целиком (конфиг,
@@ -243,7 +243,7 @@ jarvis telegram
   затрите).
 
 Вопросы «как сделать» и идеи без конкретики — в
-[Discussions](https://github.com/casha-cashu/jarvis/discussions).
+[Discussions](https://github.com/SarServ/jarvis/discussions).
 
 ## Лицензия
 

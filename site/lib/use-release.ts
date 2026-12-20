@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import type { ReleaseData } from '@/lib/github-release'
 
-const REPO = 'casha-cashu/jarvis'
+const REPO = 'SarServ/jarvis'
 const API = `https://api.github.com/repos/${REPO}/releases/latest`
 
 function normalizeVersion(tag: string): string {

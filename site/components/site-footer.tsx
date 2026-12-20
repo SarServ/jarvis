@@ -1,6 +1,6 @@
 const LOGO =
-  'https://raw.githubusercontent.com/casha-cashu/jarvis/main/docs/logos/jarvis-logo.svg'
-const REPO = 'https://github.com/casha-cashu/jarvis'
+  'https://raw.githubusercontent.com/SarServ/jarvis/main/docs/logos/jarvis-logo.svg'
+const REPO = 'https://github.com/SarServ/jarvis'
 
 const LINKS = [
   { label: 'GitHub', href: REPO },
