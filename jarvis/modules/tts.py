@@ -73,13 +73,13 @@ def _player_commands(path: str) -> list:
         # Любые сжатые форматы (mp3, ogg, opus, m4a, aac, flac) они воспроизводят
         # как сырой PCM-шум/шипение. Для сжатых форматов используем плееры с кодеками.
         return [
-            ["mpv", "--really-quiet", path],
+            ["mpv", "--no-config", "--no-video", "--really-quiet", path],
             ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", path],
             ["mpg123", "-q", path],
             ["afplay", path],
         ]
     return [
-        ["mpv", "--really-quiet", path],
+        ["mpv", "--no-config", "--no-video", "--really-quiet", path],
         ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet", path],
         ["aplay", path],
         ["paplay", path],
@@ -210,6 +210,15 @@ def _play_audio_file(audio_file, timeout: float = 30.0) -> bool:
                 time.sleep(0.05)
             else:
                 if proc.returncode == 0:
+                    return True
+                # mpv возвращает 3 («Some errors happened»), когда звук уже
+                # проигран, но что-то пошло не так (например, конфликт MPRIS
+                # из-за пользовательского mpv.conf). Считать это успехом,
+                # иначе следующий плеер проиграет файл ВТОРОЙ раз.
+                if cmd[0] == "mpv" and proc.returncode == 3:
+                    logger.warning(
+                        "⚠️ mpv вернул код 3 (звук проигран) — пропускаю fallback"
+                    )
                     return True
                 logger.debug(f"Плеер {cmd[0]} вернул код {proc.returncode}")
         finally:
