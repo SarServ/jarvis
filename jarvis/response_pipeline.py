@@ -55,6 +55,7 @@ class ResponsePipeline:
         # Определяется в start() из llm.agent_query_prefix_enabled;
         # до start() префикс не применяется.
         self._agent_query_prefix_enabled = False
+        self.mcp: Any = None
 
     def start(self) -> None:
         if self._started:
@@ -105,6 +106,12 @@ class ResponsePipeline:
 
         self.commands = CommandManager(self.config, speak_fn=self.speak)
         self.commands.set_llm_chat(self.llm.chat)
+
+        # MCP-серверы: инструменты внешних приложений. Менеджер создаётся
+        # здесь, а стартует лениво при первом agent-запросе (см. _run_agent_loop).
+        from jarvis.modules.mcp_client import MCPManager
+
+        self.mcp = MCPManager.from_config(self.config.get("mcp"))
 
         self._started = True
 
@@ -262,6 +269,13 @@ class ResponsePipeline:
         tools = bash_agent.get_tool_schemas(
             include_network=self.agent_network_tools_enabled
         )
+        # Инструменты подключённых MCP-серверов (ленивый старт).
+        if self.mcp is not None and self.mcp.enabled:
+            try:
+                self.mcp.start()
+            except Exception as e:
+                logger.warning(f"⚠️ MCP не запустился: {e}")
+            tools = tools + self.mcp.tool_schemas()
 
         def _on_tool_call(name: str, args: dict) -> str:
             if tool_callback is not None:
@@ -270,8 +284,15 @@ class ResponsePipeline:
                 except Exception:
                     pass  # UI notification must not break execution
             result = ""
+            # MCP-инструменты — идут напрямую в менеджер MCP-серверов.
+            if name.startswith("mcp__"):
+                result = (
+                    self.mcp.call(name, args)
+                    if self.mcp is not None
+                    else f"Unknown tool: {name}"
+                )
             # Special: bash tool — apply approval gate before execute_tool.
-            if name == "bash":
+            elif name == "bash":
                 cmd = args.get("cmd", "")
                 block_reason = bash_agent.check_approval(
                     cmd, approval_mode=self.agent_approval_mode
@@ -328,4 +349,9 @@ class ResponsePipeline:
                 self.commands.cleanup()
             except Exception as e:
                 logger.warning(f"⚠️ Command cleanup: {e}")
+        if self.mcp is not None:
+            try:
+                self.mcp.close()
+            except Exception as e:
+                logger.warning(f"⚠️ MCP shutdown: {e}")
         self._started = False

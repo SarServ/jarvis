@@ -299,6 +299,24 @@ class MiscConfig(BaseModel):
     temp_dir: str = "/tmp/jarvis"
 
 
+class MCPServerConfig(BaseModel):
+    """Один MCP-сервер (stdio-транспорт)."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str
+    command: str
+    args: list = []
+    env: dict = {}
+
+
+class MCPConfig(BaseModel):
+    """Подключения к MCP-серверам (Model Context Protocol)."""
+
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = False
+    servers: list[MCPServerConfig] = []
+
+
 class JarvisConfig(BaseModel):
     """Полная схема конфигурации JARVIS"""
 
@@ -314,6 +332,7 @@ class JarvisConfig(BaseModel):
     web_search: WebSearchConfig = Field(default_factory=WebSearchConfig)
     misc: MiscConfig = Field(default_factory=MiscConfig)
     telegram: TelegramConfig = Field(default_factory=TelegramConfig)
+    mcp: MCPConfig = Field(default_factory=MCPConfig)
 
 
 def validate_config(config: dict) -> dict:

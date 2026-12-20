@@ -20,6 +20,7 @@
 - **Распознавание текста на экране (OCR)** — «прочитай текст на экране» / `jarvis screen read`, офлайн через tesseract (без LLM)
 - **NLU-классификатор** — TF-IDF + LogisticRegression intent classifier (кэшируется через joblib). Маршрутизирует русские фразы в команды по intent+slots, fallback на fuzzy-match
 - **Bash-агент** — LLM (Ollama, OpenAI, Anthropic) вызывает bash/read/write tools через нативный tool-calling API. Трёхслойный approval gate: hardline blocklist (`rm -rf /`, `mkfs`, `dd of=/dev/`, fork bombs, ...) → dangerous-pattern детектор (~20 паттернов: `curl|sh`, `git push -f`, `iptables -F`, ...) → approval gate (`auto` / `strict` / `yolo`)
+- **MCP-серверы** — подключение внешних приложений по Model Context Protocol (stdio): инструменты сервера становятся доступны агенту как `mcp__<сервер>__<инструмент>` (блок `mcp` в config.yaml)
 - **Управление системой** — воркспейсы, окна, скриншоты, звук, блокировка
 - **KDE Plasma** — нативные команды через qdbus/KWin, скриншоты через Spectacle, ввод текста через ydotool
 - **Multi-turn диалоги** — 10с таймаут на follow-up, mute/unmute голосом

@@ -318,3 +318,47 @@ class TestConfigFixturesAgainstSchema:
 
         p = Path(__file__).parent.parent / "config.test.yaml"
         validate_config(yaml.safe_load(p.read_text(encoding="utf-8")))
+
+
+class TestMCPConfig:
+    def test_defaults(self):
+        from jarvis.config_schema import MCPConfig
+
+        cfg = MCPConfig()
+        assert cfg.enabled is False
+        assert cfg.servers == []
+
+    def test_server_round_trips(self):
+        from jarvis.config_schema import validate_config
+
+        dumped = validate_config(
+            {
+                "mcp": {
+                    "enabled": True,
+                    "servers": [
+                        {
+                            "name": "notes",
+                            "command": "npx",
+                            "args": ["-y", "mcp-notes"],
+                            "env": {"TOKEN": "x"},
+                        }
+                    ],
+                }
+            }
+        )
+        srv = dumped["mcp"]["servers"][0]
+        assert dumped["mcp"]["enabled"] is True
+        assert srv["name"] == "notes"
+        assert srv["command"] == "npx"
+        assert srv["args"] == ["-y", "mcp-notes"]
+        assert srv["env"] == {"TOKEN": "x"}
+
+    def test_server_extra_key_rejected(self):
+        import pytest
+
+        from jarvis.config_schema import validate_config
+
+        with pytest.raises(Exception):
+            validate_config(
+                {"mcp": {"enabled": True, "servers": [{"name": "a", "oops": 1}]}}
+            )

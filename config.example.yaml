@@ -215,6 +215,19 @@ logging:
 #   bot_token: "123456:ABC-DEF..."  # или TELEGRAM_BOT_TOKEN в .env
 #   allowed_chat_ids: [123456789]   # fail-closed: пусто = никто
 
+# === MCP-СЕРВЕРЫ (опционально) ===
+# JARVIS подключается к внешним MCP-серверам (Model Context Protocol) и
+# получает их инструменты в agent-режиме (llm.agent_enabled: true).
+# Транспорт — stdio (локальный процесс). LLM видит инструменты как
+# mcp__<server>__<tool>.
+# mcp:
+#   enabled: true
+#   servers:
+#     - name: "filesystem"
+#       command: "npx"
+#       args: ["-y", "@modelcontextprotocol/server-filesystem", "/home/user"]
+#       env: {}   # опционально, доп. переменные окружения сервера
+
 # === РАЗНОЕ ===
 misc:
   # Временные файлы

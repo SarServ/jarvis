@@ -58,3 +58,7 @@ logging:
 
 misc:
   temp_dir: "/tmp/jarvis-test"
+
+mcp:
+  enabled: false
+  servers: []
