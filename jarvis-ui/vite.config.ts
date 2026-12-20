@@ -17,6 +17,7 @@ export default defineConfig({
     watch: { ignored: ["**/src-tauri/**"] },
   },
   test: {
+    setupFiles: ["./src/test/setup.ts"],
     fileParallelism: false,
   },
 });
