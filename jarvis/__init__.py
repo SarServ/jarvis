@@ -282,8 +282,10 @@ class Jarvis:
                     continue
 
                 response = self.process_query(text)
+                # Ответ печатает и озвучивает _speak() — не дублируем его
+                # вторым выводом в консоль (иначе ответ виден дважды).
                 if response:
-                    self.logger.info(f"🤖 Джарвис: {response}")
+                    self.logger.debug(f"🤖 Джарвис: {response}")
 
                 if response:
                     # Continuous-режим тоже озвучивает: молчание выглядело

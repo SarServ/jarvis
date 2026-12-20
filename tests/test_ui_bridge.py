@@ -1276,3 +1276,91 @@ def test_mic_test_start_reports_open_failure(monkeypatch):
     res = bridge.handle({"command": "mic_test", "action": "start"})
     assert res["ok"] is False
     assert "Не удалось открыть микрофон" in res["error"]
+
+
+class TestVoiceSpecialCommands:
+    """Голосовой путь моста должен понимать спецкоманды (диктовка, режимы,
+    напоминания, заметки), а не отправлять их в LLM."""
+
+    def _bridge_with_executor(self, marker: str, spoken: list[str]):
+        bridge = Bridge()
+        events: list[tuple[str, Any]] = []
+        bridge._emit_voice_event = lambda status, payload_data="": events.append(
+            (status, payload_data)
+        )
+
+        class DummyExecutor:
+            def parse_voice_command(self, text):
+                return marker
+
+        class DummyResponse:
+            def speak(self, text):
+                spoken.append(text)
+
+            def wait_for_speech(self, *a, **kw):
+                return True
+
+        dummy_jarvis = SimpleNamespace(
+            commands=SimpleNamespace(executor=DummyExecutor()),
+            response=DummyResponse(),
+            conversation=SimpleNamespace(mute=lambda: None, unmute=lambda: None),
+            continuous=False,
+            stt=object(),
+        )
+        bridge.jarvis = dummy_jarvis
+        return bridge, dummy_jarvis, events
+
+    def test_dictate_runs_dictation_loop(self, monkeypatch):
+        import jarvis.modules.dictation as dictation_mod
+
+        calls: dict[str, Any] = {}
+
+        def fake_loop(stt, on_text=None, stop_phrase_check=None):
+            calls["stt"] = stt
+            calls["on_text"] = on_text
+            calls["stop"] = stop_phrase_check
+            if on_text:
+                on_text("проверка диктовки")
+
+        monkeypatch.setattr(dictation_mod, "dictation_loop", fake_loop)
+
+        spoken: list[str] = []
+        bridge, jarvis, events = self._bridge_with_executor("__DICTATE__", spoken)
+
+        handled, reply = bridge._handle_voice_special(jarvis, "диктовка")
+
+        assert handled is True
+        assert reply == "Диктовка завершена."
+        assert calls["stt"] is jarvis.stt
+        assert callable(calls["on_text"])
+        assert callable(calls["stop"])
+        assert any(t.startswith("Включаю режим диктовки") for t in spoken)
+
+    def test_continuous_off_toggles_mode(self):
+        spoken: list[str] = []
+        bridge, jarvis, events = self._bridge_with_executor(
+            "__CONTINUOUS_OFF__", spoken
+        )
+        jarvis.continuous = True
+        bridge._continuous_mode = True
+
+        handled, reply = bridge._handle_voice_special(jarvis, "обычный режим")
+
+        assert handled is True
+        assert jarvis.continuous is False
+        assert bridge._continuous_mode is False
+        assert reply
+
+    def test_notes_marker_goes_through_resolver(self):
+        spoken: list[str] = []
+        bridge, jarvis, events = self._bridge_with_executor("__NOTE_LIST__", spoken)
+        handled, reply = bridge._handle_voice_special(jarvis, "покажи заметки")
+        assert handled is True
+        assert isinstance(reply, str)
+
+    def test_plain_query_not_handled(self):
+        spoken: list[str] = []
+        bridge, jarvis, events = self._bridge_with_executor("", spoken)
+        handled, reply = bridge._handle_voice_special(jarvis, "какая погода")
+        assert handled is False
+        assert reply == ""

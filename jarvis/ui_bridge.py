@@ -754,6 +754,77 @@ class Bridge:
                     pass
             self._emit_voice_event("mic_test_stopped", "")
 
+    def _on_dictation_text(self, text: str) -> None:
+        """Колбэк диктовки: показать распознанный фрагмент в UI."""
+        logger.info("📝 Диктовка: %s", text)
+        self._emit_voice_event("partial", text)
+
+    @staticmethod
+    def _is_dictation_stop(text: str) -> bool:
+        stop_phrases = ("стоп диктовку", "закончить диктовку")
+        lowered = (text or "").lower()
+        return any(p in lowered for p in stop_phrases)
+
+    def _handle_voice_special(self, jarvis: Any, text: str) -> tuple[bool, str]:
+        """Паритет голосового пути с консольным циклом Jarvis для спецкоманд.
+
+        Возвращает ``(handled, reply)``. Если ``handled`` — False, вызывающий
+        продолжает обычный LLM-запрос. Если True, ``reply`` — текст для показа
+        и озвучки (может быть пустым).
+        """
+        executor = getattr(getattr(jarvis, "commands", None), "executor", None)
+        if executor is None or not hasattr(executor, "parse_voice_command"):
+            return False, ""
+        parsed = executor.parse_voice_command(text.lower().strip())
+        if not parsed:
+            return False, ""
+
+        if parsed == "__MUTE__":
+            if hasattr(jarvis, "conversation"):
+                jarvis.conversation.mute()
+            self._shutdown_voice()
+            self._emit_voice_event("stopped", "Голосовой режим отключен")
+            return True, ""
+        if parsed == "__UNMUTE__":
+            if hasattr(jarvis, "conversation"):
+                jarvis.conversation.unmute()
+            return True, "Я снова слушаю, сэр."
+        if parsed == "__CONTINUOUS_ON__":
+            jarvis.continuous = True
+            self._continuous_mode = True
+            self._emit_voice_event("status", "Постоянная прослушка включена")
+            return True, "Режим непрерывного диалога включён, сэр."
+        if parsed == "__CONTINUOUS_OFF__":
+            jarvis.continuous = False
+            self._continuous_mode = False
+            self._emit_voice_event("status", "Обычный режим по имени")
+            return True, "Возвращаюсь к обычному режиму по ключевому слову, сэр."
+        if parsed == "__EXIT__":
+            self._shutdown_voice()
+            self._emit_voice_event("stopped", "Завершаю работу")
+            return True, "Завершаю работу, сэр."
+        if parsed == "__DICTATE__":
+            from jarvis.modules.dictation import dictation_loop
+
+            self._emit_voice_event(
+                "speaking", "Включаю режим диктовки. Говорите текст."
+            )
+            try:
+                jarvis.response.speak("Включаю режим диктовки. Говорите текст.")
+                if hasattr(jarvis.response, "wait_for_speech"):
+                    jarvis.response.wait_for_speech()
+                dictation_loop(
+                    jarvis.stt,
+                    on_text=self._on_dictation_text,
+                    stop_phrase_check=self._is_dictation_stop,
+                )
+            except Exception as e:  # noqa: BLE001 — протокол не должен рваться
+                logger.error("❌ Dictation: %s", e)
+                return True, "Ошибка диктовки."
+            return True, "Диктовка завершена."
+        # Напоминания и заметки — общий резолвер маркеров.
+        return True, self._resolve_marker(parsed)
+
     def _voice_loop(self):
         phrase_limit = 10
         if self.jarvis and getattr(self.jarvis, "config", None):
@@ -854,27 +925,25 @@ class Bridge:
                 try:
                     self._emit_voice_event("processing", text)
 
-                    # Voice-path parity: проверка спецкоманд
-                    if hasattr(jarvis, "commands") and hasattr(
-                        jarvis.commands, "executor"
-                    ):
-                        parsed = jarvis.commands.executor.parse_voice_command(
-                            text.lower().strip()
-                        )
-                        if parsed == "__MUTE__":
-                            if hasattr(jarvis, "conversation"):
-                                jarvis.conversation.mute()
-                            self._shutdown_voice()
+                    # Voice-path parity: спецкоманды (диктовка, mute, режимы,
+                    # напоминания, заметки) — как в консольном цикле Jarvis.
+                    handled, special_reply = self._handle_voice_special(jarvis, text)
+                    if handled:
+                        if special_reply:
                             self._emit_voice_event(
-                                "stopped", "Голосовой режим отключен"
+                                "finished",
+                                {
+                                    "query": text,
+                                    "response": special_reply,
+                                    "session": self._current_session,
+                                },
                             )
-                            continue
-                        elif parsed == "__CONTINUOUS_ON__":
-                            jarvis.continuous = True
-                            self._continuous_mode = True
-                            self._emit_voice_event(
-                                "status", "Постоянная прослушка включена"
-                            )
+                            if hasattr(jarvis.response, "speak"):
+                                self._emit_voice_event("speaking", special_reply)
+                                jarvis.response.speak(special_reply)
+                                if hasattr(jarvis.response, "wait_for_speech"):
+                                    jarvis.response.wait_for_speech()
+                        continue
 
                     llm_cfg = jarvis.config.get("llm", {}) if jarvis is not None else {}
                     r_effort = llm_cfg.get("reasoning_effort")
