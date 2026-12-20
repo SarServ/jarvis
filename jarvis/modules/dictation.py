@@ -6,6 +6,7 @@ VAD → запись → STT → ydotool/xdotool
 
 import os
 import signal
+import shutil
 import time
 import logging
 import subprocess
@@ -140,41 +141,142 @@ def run_dictation_session(
             pass
 
 
+def _ydotool_socket_path() -> str:
+    """Путь к сокету ydotoold (совпадает с дефолтом демона)."""
+    return os.environ.get("YDOTOOL_SOCKET") or os.path.join(
+        os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}",
+        ".ydotool_socket",
+    )
+
+
+def _wait_socket(path: str, timeout: float) -> bool:
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if os.path.exists(path):
+            return True
+        time.sleep(0.05)
+    return os.path.exists(path)
+
+
+def _ensure_ydotoold(socket_path: str, wait: float = 2.0) -> bool:
+    """Гарантирует, что ydotoold слушает ``socket_path``.
+
+    Сначала пробует поднять systemd-сервис пользователя (штатный путь), при
+    неудаче — запускает демон напрямую в фоне. Возвращает True, если сокет есть.
+    """
+    if os.path.exists(socket_path):
+        return True
+    if shutil.which("ydotoold") is None:
+        return False
+
+    # 1) штатный systemd-сервис пользователя (best-effort)
+    if shutil.which("systemctl"):
+        try:
+            subprocess.run(
+                ["systemctl", "--user", "start", "ydotool.service"],
+                timeout=5,
+                env=sanitized_env(),
+                capture_output=True,
+            )
+        except Exception as e:  # noqa: BLE001 — сервис не обязателен
+            logger.debug("systemctl --user start ydotool.service: %s", e)
+        if _wait_socket(socket_path, 1.0):
+            return True
+
+    # 2) запускаем демон напрямую (detached), если сервис не помог
+    try:
+        subprocess.Popen(
+            ["ydotoold", "--socket-path", socket_path, "--socket-perm", "0600"],
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            start_new_session=True,
+            env=sanitized_env(),
+        )
+    except Exception as e:  # noqa: BLE001
+        logger.error(f"❌ Не удалось запустить ydotoold: {e}")
+        return False
+    return _wait_socket(socket_path, wait)
+
+
 def _type_text(text: str) -> bool:
     """
     Печатает текст в активное окно.
-    Wayland (KDE Plasma): ydotool
-    X11: xdotool
+
+    Порядок бэкендов: ydotool (Wayland/KDE, демон поднимается автоматически)
+    → wtype (wlroots) → xdotool (X11/XWayland). True — если сработал хотя бы один.
     """
     if not text.strip():
         return True
 
-    if os.environ.get("WAYLAND_DISPLAY"):
-        # Wayland (KDE Plasma): ydotool
+    env = sanitized_env()
+
+    # 1) ydotool — основной путь на KDE Wayland
+    if shutil.which("ydotool"):
+        socket_path = _ydotool_socket_path()
+        if _ensure_ydotoold(socket_path):
+            env_yd = dict(env)
+            env_yd["YDOTOOL_SOCKET"] = socket_path
+            try:
+                res = subprocess.run(
+                    ["ydotool", "type", text],
+                    timeout=30,
+                    env=env_yd,
+                    capture_output=True,
+                    text=True,
+                )
+                if res.returncode == 0:
+                    return True
+                logger.warning(
+                    "⚠️ ydotool не сработал: %s", (res.stderr or "").strip()[:200]
+                )
+            except Exception as e:  # noqa: BLE001
+                logger.error(f"❌ ydotool: {e}")
+        else:
+            logger.warning(
+                "⚠️ ydotoold недоступен (нет сокета %s). "
+                "Запусти: systemctl --user enable --now ydotool.service",
+                socket_path,
+            )
+
+    # 2) wtype — работает на wlroots-композиторах
+    if shutil.which("wtype"):
         try:
             res = subprocess.run(
-                ["ydotool", "type", text], timeout=30, env=sanitized_env()
+                ["wtype", text],
+                timeout=10,
+                env=env,
+                capture_output=True,
+                text=True,
             )
-            return res.returncode == 0
-        except FileNotFoundError:
-            logger.warning("⚠️ ydotool не найден. Установи: pacman -S ydotool")
-            return False
-        except Exception as e:
-            logger.error(f"❌ ydotool: {e}")
-            return False
-    else:
-        # X11
+            if res.returncode == 0:
+                return True
+            logger.debug("wtype: %s", (res.stderr or "").strip()[:200])
+        except Exception as e:  # noqa: BLE001
+            logger.debug(f"wtype: {e}")
+
+    # 3) xdotool — X11/XWayland
+    if shutil.which("xdotool"):
         try:
             res = subprocess.run(
-                ["xdotool", "type", "--", text], timeout=5, env=sanitized_env()
+                ["xdotool", "type", "--", text],
+                timeout=10,
+                env=env,
+                capture_output=True,
+                text=True,
             )
-            return res.returncode == 0
-        except FileNotFoundError:
-            logger.warning("⚠️ xdotool не найден. Установи: pacman -S xdotool")
-            return False
-        except Exception as e:
-            logger.error(f"❌ xdotool: {e}")
-            return False
+            if res.returncode == 0:
+                return True
+            logger.debug("xdotool: %s", (res.stderr or "").strip()[:200])
+        except Exception as e:  # noqa: BLE001
+            logger.debug(f"xdotool: {e}")
+
+    logger.error(
+        "❌ Не удалось ввести текст ни одним способом. "
+        "На KDE Wayland нужен запущенный ydotoold: "
+        "systemctl --user enable --now ydotool.service"
+    )
+    return False
 
 
 def dictation_loop(

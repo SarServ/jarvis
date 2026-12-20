@@ -277,6 +277,12 @@ class TestDictation:
             return R()
 
         monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+        monkeypatch.setattr(
+            dictation.shutil,
+            "which",
+            lambda n: f"/usr/bin/{n}" if n == "ydotool" else None,
+        )
+        monkeypatch.setattr(dictation, "_ensure_ydotoold", lambda *a, **k: True)
         monkeypatch.setattr(dictation.subprocess, "run", fake_run)
         dictation._type_text("hello")
         assert calls, "subprocess.run was not called"
@@ -296,6 +302,12 @@ class TestDictation:
             return R()
 
         monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
+        monkeypatch.setattr(
+            dictation.shutil,
+            "which",
+            lambda n: f"/usr/bin/{n}" if n == "xdotool" else None,
+        )
+        monkeypatch.setattr(dictation, "_ensure_ydotoold", lambda *a, **k: False)
         monkeypatch.setattr(dictation.subprocess, "run", fake_run)
         dictation._type_text("hello")
         assert calls
